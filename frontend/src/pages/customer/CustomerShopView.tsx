@@ -133,8 +133,8 @@ export default function CustomerShopView() {
   };
 
   return (
-    <div className="w-full bg-transparent flex-grow">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-24 sm:pb-16">
+    <div className="w-full max-w-full min-w-0 bg-transparent flex-grow overflow-x-hidden">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-28 sm:pb-16 min-w-0">
         {/* Error Toast Notification (Stok Habis - Soft & Metallic) */}
         {errorToast && (
           <div className="fixed top-24 right-4 z-50 max-w-md p-4 rounded-2xl bg-[#1d232e]/98 border border-[#a87f87]/40 shadow-[0_20px_45px_rgba(0,0,0,0.5),0_0_20px_rgba(168,127,135,0.15)] animate-fadeSlide flex items-start gap-3 backdrop-blur-md">

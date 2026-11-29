@@ -17,9 +17,9 @@ export default function CustomerAntreanView({
   }, []);
 
   return (
-    <div className="w-full bg-transparent flex-grow">
-      <div className="flex flex-col w-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-24 sm:pb-16">
+    <div className="w-full max-w-full min-w-0 bg-transparent flex-grow overflow-x-hidden">
+      <div className="flex flex-col w-full max-w-full min-w-0">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-28 sm:pb-16 min-w-0">
           {/* ================= PAGE TITLE ================= */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-5 pb-3 sm:pb-4 border-b border-black/10">
             <div className="space-y-1 sm:space-y-1.5">
@@ -244,19 +244,89 @@ export default function CustomerAntreanView({
                 </h2>
                 <p className="text-xs text-slate-300">Pantauan antrean berjalan di studio</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="sm:hidden text-[10px] font-label text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1 bg-[#141b25] px-2.5 py-1 rounded-lg border border-white/10">
-                  <span className="material-symbols-outlined text-[13px]">swipe</span> Geser
-                </span>
-                <div className="font-label text-xs uppercase tracking-wider text-slate-300 font-bold px-3 py-1.5 rounded-lg bg-[#141b25] border border-white/10 shadow-sm transition-transform duration-200 hover:scale-105 cursor-default">
-                  REAL-TIME VIEW
+              <div className="font-label text-xs uppercase tracking-wider text-slate-300 font-bold px-3 py-1.5 rounded-lg bg-[#141b25] border border-white/10 shadow-sm transition-transform duration-200 hover:scale-105 cursor-default">
+                REAL-TIME VIEW
+              </div>
+            </div>
+
+            {/* Mobile Queue Cards View (< md screens) */}
+            <div className="md:hidden space-y-2.5">
+              {/* Card 1 */}
+              <div className="rounded-xl p-3 bg-[#141b25] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline font-black text-white text-base">A-012</span>
+                    <span className="font-headline font-bold text-white text-xs">Dimas P.</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#202937] text-white text-[10px] font-label font-bold uppercase tracking-wider border border-white/15">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    SEDANG DICUKUR
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-300 pt-1.5 border-t border-white/5">
+                  <span className="truncate pr-2 text-slate-300">Haircut (Hairwash, Styling)</span>
+                  <span className="tabular-nums font-bold text-white shrink-0">09.30 WIB</span>
+                </div>
+              </div>
+
+              {/* Card 2: Tiket Anda Highlight */}
+              <div className="rounded-xl p-3 bg-[#485669]/35 border-l-4 border-l-[#7b92ad] border border-white/15 space-y-2 shadow-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline font-black text-white text-base">A-05</span>
+                    <span className="px-2 py-0.5 rounded text-[9px] font-label font-black uppercase tracking-wider bg-[#50667f] text-slate-100 border border-[#728aa6]/40">
+                      TIKET ANDA
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label text-[10px] font-black uppercase tracking-wider bg-[#7791ad] text-[#0f1722] border border-[#9bb5d1]/30">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0f1722] animate-ping" />
+                    BERIKUTNYA
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-200 pt-1.5 border-t border-white/10">
+                  <span className="font-bold text-white truncate pr-2">{userName} • Haircut Signature</span>
+                  <span className="tabular-nums font-black text-white shrink-0">10.15 WIB</span>
+                </div>
+              </div>
+
+              {/* Card 3 */}
+              <div className="rounded-xl p-3 bg-[#141b25] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline font-black text-white text-base">A-014</span>
+                    <span className="font-headline font-bold text-white text-xs">Agung S.</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[#202937] border border-white/10 text-slate-300 text-[10px] font-label font-bold uppercase tracking-wider">
+                    MENUNGGU
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-300 pt-1.5 border-t border-white/5">
+                  <span className="truncate pr-2 text-slate-300">Smooth Keratin</span>
+                  <span className="tabular-nums font-semibold text-white shrink-0">10.45 WIB</span>
+                </div>
+              </div>
+
+              {/* Card 4 */}
+              <div className="rounded-xl p-3 bg-[#141b25] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline font-black text-white text-base">A-015</span>
+                    <span className="font-headline font-bold text-white text-xs">Fajar N.</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[#202937] border border-white/10 text-slate-300 text-[10px] font-label font-bold uppercase tracking-wider">
+                    MENUNGGU
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-300 pt-1.5 border-t border-white/5">
+                  <span className="truncate pr-2 text-slate-300">Haircut (Hairwash, Styling)</span>
+                  <span className="tabular-nums font-semibold text-white shrink-0">11.15 WIB</span>
                 </div>
               </div>
             </div>
 
-            {/* Table Responsive Container */}
-            <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#141b25]/90 [scrollbar-width:thin] [scrollbar-color:rgba(123,146,173,0.3)_transparent]">
-              <table className="w-full min-w-[620px] text-left border-collapse">
+            {/* Desktop Table View (>= md screens) - Exactly Preserved */}
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-white/10 bg-[#141b25]/90">
+              <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 text-[11px] font-label font-bold uppercase tracking-wider text-slate-300 bg-[#161e29]/95">
                     <th className="py-3.5 px-4">NO</th>

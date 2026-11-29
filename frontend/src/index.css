@@ -27,6 +27,8 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 /* Hanya aktifkan scroll snap di mode Homescreen */
@@ -128,6 +130,9 @@ input:-webkit-autofill:active {
   background-color: #8a919d;
   scroll-snap-type: none !important;
   scroll-behavior: auto;
+  overflow-x: hidden;
+  max-width: 100%;
+  width: 100%;
   background-image:
     /* Interactive cursor spotlight yang dinamis mengikuti gerakan kursor pengguna */
     radial-gradient(650px circle at var(--cursor-x, 50vw) var(--cursor-y, 35vh), rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.12) 35%, transparent 70%),
@@ -157,6 +162,8 @@ input:-webkit-autofill:active {
 body {
   background-color: #121315;
   color: #1a1e24;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 @keyframes pulse-subtle {

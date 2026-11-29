@@ -66,13 +66,13 @@ export default function CustomerPortal({
   };
 
   return (
-    <div className="customer-metallic-flow font-body text-neutral-900 min-h-screen flex flex-col selection:bg-slate-700 selection:text-white">
+    <div className="customer-metallic-flow font-body text-neutral-900 min-h-screen flex flex-col selection:bg-slate-700 selection:text-white w-full max-w-full overflow-x-hidden">
       {/* Dynamic light reflection following cursor over metallic aluminium surface */}
       <div className="cursor-spotlight-overlay" aria-hidden="true" />
 
       {/* ================= DESKTOP & MOBILE HEADER ================= */}
-      <header className="fixed top-0 left-0 right-0 z-40 bg-[#18212c]/90 backdrop-blur-xl border-b border-white/10 shadow-lg">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3 sm:gap-4">
+      <header className="fixed top-0 left-0 right-0 z-40 bg-[#18212c]/90 backdrop-blur-xl border-b border-white/10 shadow-lg w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4 w-full">
           {/* Brand Logo: Hover turns background solid white and text black like homescreen */}
           <button
             type="button"
@@ -157,8 +157,8 @@ export default function CustomerPortal({
       </header>
 
       {/* ================= MAIN CONTENT VIEW WITH SMOOTH TRANSITION ================= */}
-      <main className="pt-16 sm:pt-20 flex-1 flex flex-col">
-        <div key={activeTab} className="w-full flex-1 flex flex-col animate-fadeSlide">
+      <main className="pt-16 sm:pt-20 flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+        <div key={activeTab} className="w-full max-w-full min-w-0 flex-1 flex flex-col animate-fadeSlide">
           {activeTab === 'antrean' && (
             <CustomerAntreanView
               onOpenTicket={() => handleOpenTicket('A-05')}

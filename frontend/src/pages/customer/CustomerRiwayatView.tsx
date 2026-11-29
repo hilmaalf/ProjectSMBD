@@ -82,8 +82,8 @@ export default function CustomerRiwayatView({
   const paginatedHistory = HISTORY_DATA.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
   return (
-    <div className="w-full bg-transparent flex-grow">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-24 sm:pb-16">
+    <div className="w-full max-w-full min-w-0 bg-transparent flex-grow overflow-x-hidden">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-8 pb-28 sm:pb-16 min-w-0">
         {/* Top Header (On Light Metallic Background) */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-5 pb-3 sm:pb-4 border-b border-black/10">
           <div className="space-y-1 sm:space-y-1.5">
