@@ -1,4 +1,17 @@
-export const kategori = [
+export interface LayananItem {
+    nama: string;
+    harga: string;
+    durasi: string;
+    deskripsi: string;
+}
+
+export interface KategoriItem {
+    nama: string;
+    layanan: LayananItem[];
+    catatan?: string;
+}
+
+export const kategori: KategoriItem[] = [
     {
         nama: 'HAIRCUT',
         layanan: [

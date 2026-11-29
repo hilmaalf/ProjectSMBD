@@ -13,11 +13,19 @@ const NAV_ITEMS = [
   { id: 'jadwal-libur', label: 'Jadwal & Libur', icon: 'event_busy' },
 ];
 
+interface AdminPortalProps {
+  initialTab?: string;
+  onNavigateHome?: () => void;
+  onNavigateCustomer?: () => void;
+  onLogout?: () => void;
+}
+
 export default function AdminPortal({
   initialTab = 'live-antrean',
   onNavigateHome,
+  onNavigateCustomer,
   onLogout,
-}) {
+}: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [shopStatus, setShopStatus] = useState('BUKA'); // 'BUKA' | 'TUTUP'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

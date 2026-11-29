@@ -6,7 +6,7 @@ const QUEUE_CLOSED_REASON_KEY = 'studio_queue_closed_reason';
  * Mendapatkan status apakah penerimaan antrean sedang ditutup/ditangguhkan oleh admin.
  * @returns {boolean} true jika tutup dinyalakan (ditangguhkan), false jika buka normal
  */
-export function getStudioQueueClosed() {
+export function getStudioQueueClosed(): boolean {
   try {
     const raw = localStorage.getItem(QUEUE_CLOSED_KEY);
     return raw !== null ? JSON.parse(raw) : false;
@@ -19,7 +19,7 @@ export function getStudioQueueClosed() {
  * Mendapatkan alasan penutupan antrean jika ada.
  * @returns {string}
  */
-export function getStudioQueueClosedReason() {
+export function getStudioQueueClosedReason(): string {
   try {
     return localStorage.getItem(QUEUE_CLOSED_REASON_KEY) || 'Studio penuh atau sedang istirahat operasional';
   } catch {
@@ -32,7 +32,7 @@ export function getStudioQueueClosedReason() {
  * @param {boolean} isClosed - true untuk menutup, false untuk membuka kembali
  * @param {string} reason - alasan penutupan
  */
-export function setStudioQueueClosed(isClosed, reason = 'Studio penuh atau sedang istirahat operasional') {
+export function setStudioQueueClosed(isClosed: boolean, reason: string = 'Studio penuh atau sedang istirahat operasional'): void {
   try {
     localStorage.setItem(QUEUE_CLOSED_KEY, JSON.stringify(isClosed));
     if (reason) {
@@ -54,14 +54,15 @@ export function setStudioQueueClosed(isClosed, reason = 'Studio penuh atau sedan
  * @param {function(boolean, string): void} callback
  * @returns {function(): void} unsubscribe function
  */
-export function subscribeStudioQueueStatus(callback) {
-  const handler = (e) => {
-    const isClosed = e?.detail?.isClosed ?? getStudioQueueClosed();
-    const reason = e?.detail?.reason ?? getStudioQueueClosedReason();
+export function subscribeStudioQueueStatus(callback: (isClosed: boolean, reason: string) => void): () => void {
+  const handler = (e: Event) => {
+    const customEvent = e as CustomEvent<{ isClosed?: boolean; reason?: string }>;
+    const isClosed = customEvent?.detail?.isClosed ?? getStudioQueueClosed();
+    const reason = customEvent?.detail?.reason ?? getStudioQueueClosedReason();
     callback(isClosed, reason);
   };
 
-  const storageHandler = (e) => {
+  const storageHandler = (e: StorageEvent) => {
     if (e.key === QUEUE_CLOSED_KEY || e.key === QUEUE_CLOSED_REASON_KEY) {
       callback(getStudioQueueClosed(), getStudioQueueClosedReason());
     }

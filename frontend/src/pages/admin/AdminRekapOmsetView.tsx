@@ -665,7 +665,7 @@ export default function AdminRekapOmsetView() {
                   Catatan (Opsional)
                 </label>
                 <textarea
-                  rows="2"
+                  rows={2}
                   value={shiftNotes}
                   onChange={(e) => setShiftNotes(e.target.value)}
                   placeholder="Tuliskan catatan rekonsiliasi kasir bila terdapat keterangan khusus"

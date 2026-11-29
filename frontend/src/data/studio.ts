@@ -1,4 +1,21 @@
-export const studio = {
+export interface StudioConfig {
+    nama: string;
+    owner: string;
+    tagline: string;
+    kota: string;
+    hariBuka: string;
+    hariBukaIndex: number[];
+    jamBuka: string;
+    jamTutup: string;
+    pembayaran: string;
+    whatsapp: string;
+    whatsappDisplay: string;
+    alamat: string;
+    mapsUrl: string;
+    foto: string;
+}
+
+export const studio: StudioConfig = {
     nama: 'STUDIO CUKUR',
     owner: 'Mas Fahmi',
     tagline: 'BARBER AND SHOP',

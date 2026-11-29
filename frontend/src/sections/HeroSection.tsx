@@ -13,7 +13,7 @@ export default function HeroSection() {
     const defaultServing = antrean.find((a) => a.status === 'dilayani')
     const defaultSisa = antrean.filter((a) => a.status === 'menunggu').length
 
-    const [sedangDilayani, setSedangDilayani] = useState(defaultServing)
+    const [sedangDilayani, setSedangDilayani] = useState<any>(defaultServing)
     const [sisa, setSisa] = useState(defaultSisa)
     const [isQueueClosed, setIsQueueClosed] = useState(getStudioQueueClosed)
 

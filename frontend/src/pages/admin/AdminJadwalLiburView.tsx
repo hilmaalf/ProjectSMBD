@@ -66,7 +66,7 @@ const calculateDaysCount = (start, end) => {
   if (!end || start === end) return '1 Hari';
   const d1 = new Date(start);
   const d2 = new Date(end);
-  const diffTime = Math.abs(d2 - d1);
+  const diffTime = Math.abs(d2.getTime() - d1.getTime());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
   return `${diffDays} Hari`;
 };

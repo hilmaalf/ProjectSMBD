@@ -312,6 +312,7 @@ export default function AdminLayananProdukView() {
               categoryLabel: categoryMap[pCategory] || 'Styling Grooming',
               price: parseInt(pPrice, 10) || 85000,
               stock: pStock.trim() || '0 Pcs',
+              stockCount: parseInt(pStock, 10) || 0,
               isCritical: pStock.includes('0') || parseInt(pStock, 10) < 5,
             }
             : p
@@ -328,6 +329,7 @@ export default function AdminLayananProdukView() {
         categoryLabel: categoryMap[pCategory] || 'Styling Grooming',
         price: parseInt(pPrice, 10) || 85000,
         stock: pStock.trim() || '0 Pcs',
+        stockCount: parseInt(pStock, 10) || 0,
         icon: pCategory === 'treatment' ? 'spa' : 'inventory_2',
         isCritical: pStock.includes('0') || parseInt(pStock, 10) < 5,
       };

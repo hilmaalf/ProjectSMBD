@@ -2,7 +2,11 @@ import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { kategori as defaultKategori } from '../../data/pricelist';
 
-export default function CustomerPricelistView() {
+interface CustomerPricelistViewProps {
+  onNavigateToBooking?: () => void;
+}
+
+export default function CustomerPricelistView({ onNavigateToBooking }: CustomerPricelistViewProps = {}) {
   const [categories, setCategories] = useState(defaultKategori);
 
   useEffect(() => {

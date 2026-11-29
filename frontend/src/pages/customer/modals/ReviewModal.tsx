@@ -9,13 +9,21 @@ const QUICK_TAGS = [
   'Hairwash Segar',
 ];
 
+interface ReviewModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  ticketCode?: string;
+  serviceName?: string;
+  onSubmitSuccess?: (reviewData?: any) => void;
+}
+
 export default function ReviewModal({
   isOpen,
   onClose,
   ticketCode = 'A-014',
   serviceName = 'Haircut (Hairwash, Styling)',
   onSubmitSuccess,
-}) {
+}: ReviewModalProps) {
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
   const [selectedTags, setSelectedTags] = useState([

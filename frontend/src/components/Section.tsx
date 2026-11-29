@@ -1,4 +1,12 @@
-export default function Section({ id, children, footer }) {
+import React from 'react';
+
+interface SectionProps {
+    id?: string;
+    children?: React.ReactNode;
+    footer?: React.ReactNode;
+}
+
+export default function Section({ id, children, footer }: SectionProps) {
     return (
         <section
             id={id}

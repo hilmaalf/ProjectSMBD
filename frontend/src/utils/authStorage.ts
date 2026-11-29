@@ -1,7 +1,17 @@
 // Penyimpanan akun lokal (localStorage) & jembatan ke Backend API
 // Mendukung pengujian frontend mandiri dan integrasi penuh dengan Express backend.
 
-export const DEFAULT_USERS = [
+export interface UserAccount {
+    id?: number | string;
+    fullName: string;
+    phone: string;
+    email: string;
+    password?: string;
+    role: string;
+    [key: string]: any;
+}
+
+export const DEFAULT_USERS: UserAccount[] = [
     {
         fullName: 'Budi Santoso',
         phone: '081234567890',
@@ -28,7 +38,7 @@ export const DEFAULT_USERS = [
 const STORAGE_KEY = 'studio_cukur_users';
 const CURRENT_USER_KEY = 'studio_cukur_active_user';
 
-export function getRegisteredUsers() {
+export function getRegisteredUsers(): UserAccount[] {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
@@ -46,9 +56,9 @@ export function getRegisteredUsers() {
     }
 }
 
-export function saveRegisteredUser(user) {
+export function saveRegisteredUser(user: Partial<UserAccount> & { email: string; fullName: string; phone: string }): UserAccount {
     const users = getRegisteredUsers();
-    const normalized = {
+    const normalized: UserAccount = {
         ...user,
         email: user.email.trim().toLowerCase(),
         role: user.role || 'User',
@@ -58,25 +68,25 @@ export function saveRegisteredUser(user) {
     return normalized;
 }
 
-export function findUserByEmail(email) {
+export function findUserByEmail(email: string): UserAccount | null {
     if (!email) return null;
     const users = getRegisteredUsers();
     const cleanEmail = email.trim().toLowerCase();
     return users.find((u) => u.email.toLowerCase() === cleanEmail) || null;
 }
 
-export function findUserByPhone(phone) {
+export function findUserByPhone(phone: string): UserAccount | null {
     if (!phone) return null;
     const users = getRegisteredUsers();
     const cleanPhone = phone.trim();
     return users.find((u) => u.phone === cleanPhone) || null;
 }
 
-export function setActiveUser(user) {
+export function setActiveUser(user: any): void {
     localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
 }
 
-export function getActiveUser() {
+export function getActiveUser(): UserAccount | null {
     try {
         const raw = localStorage.getItem(CURRENT_USER_KEY);
         if (!raw) return null;
@@ -97,7 +107,7 @@ export function getActiveUser() {
     }
 }
 
-export function clearActiveUser() {
+export function clearActiveUser(): void {
     localStorage.removeItem(CURRENT_USER_KEY);
     localStorage.removeItem('token');
 }
