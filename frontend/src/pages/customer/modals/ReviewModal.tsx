@@ -57,7 +57,7 @@ export default function ReviewModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[440px] rounded-2xl border border-white/20 p-6 sm:p-7 text-white shadow-2xl backdrop-blur-xl overflow-hidden animate-scaleUp bg-[#1c2432]/98"
+        className="relative w-full max-w-[440px] max-h-[92dvh] overflow-y-auto rounded-2xl border border-white/20 p-5 sm:p-7 text-white shadow-2xl backdrop-blur-xl animate-scaleUp bg-[#1c2432]/98"
         style={{
           boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
         }}

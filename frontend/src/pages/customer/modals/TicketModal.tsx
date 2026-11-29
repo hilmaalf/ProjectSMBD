@@ -17,7 +17,7 @@ export default function TicketModal({ isOpen, onClose, ticketData }) {
             onClick={onClose}
         >
             <div
-                className="w-full max-w-[420px] rounded-2xl overflow-hidden shadow-2xl text-sm border border-white/20 animate-scaleUp bg-[#1c2432]/98"
+                className="w-full max-w-[420px] max-h-[92dvh] overflow-y-auto rounded-2xl shadow-2xl text-sm border border-white/20 animate-scaleUp bg-[#1c2432]/98"
                 style={{
                     boxShadow: '0 25px 60px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.25)',
                 }}

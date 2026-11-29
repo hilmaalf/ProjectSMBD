@@ -76,8 +76,8 @@ export default function CustomerAntreanView({
               </div>
 
               {/* Status Studio Box dengan Card Resize & Lift Taktil */}
-              <div className="group flex items-center gap-2.5 sm:gap-4 rounded-xl p-2.5 sm:p-4 self-start lg:self-center bg-[#141b25] border border-white/10 shadow-lg transition-all duration-300 ease-out hover:scale-[1.03] hover:-translate-y-1 hover:border-slate-300/40 hover:bg-[#1a2332] hover:shadow-[0_12px_28px_rgba(0,0,0,0.45),0_0_20px_rgba(155,183,212,0.2)] cursor-default">
-                <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-[#232d3b] border border-white/10 flex items-center justify-center text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+              <div className="group flex items-center gap-2.5 sm:gap-4 rounded-xl p-2.5 sm:p-4 w-full sm:w-auto self-stretch sm:self-start lg:self-center bg-[#141b25] border border-white/10 shadow-lg transition-all duration-300 ease-out hover:scale-[1.03] hover:-translate-y-1 hover:border-slate-300/40 hover:bg-[#1a2332] hover:shadow-[0_12px_28px_rgba(0,0,0,0.45),0_0_20px_rgba(155,183,212,0.2)] cursor-default">
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-lg sm:rounded-xl bg-[#232d3b] border border-white/10 flex items-center justify-center text-white shadow-sm transition-transform duration-200 group-hover:scale-110 shrink-0">
                   <span className="material-symbols-outlined text-lg sm:text-2xl text-[#9cb4cc] group-hover:text-blue-300 transition-colors">door_front</span>
                 </div>
                 <div className="flex flex-col">
@@ -122,11 +122,11 @@ export default function CustomerAntreanView({
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-center">
                     {/* Kotak Nomor Antrean dengan Transisi Card Resize & Lift Taktil */}
-                    <div className="group/token sm:col-span-5 p-2.5 sm:p-4 rounded-lg sm:rounded-xl bg-[#141b25] border border-white/10 flex flex-col justify-center transition-all duration-300 ease-out hover:scale-[1.03] hover:-translate-y-1 hover:border-slate-300/40 hover:bg-[#1a2332] hover:shadow-[0_12px_24px_rgba(0,0,0,0.4),0_0_16px_rgba(155,183,212,0.2)] cursor-default">
-                      <span className="font-label text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0.5 sm:mb-1">
+                    <div className="group/token sm:col-span-5 p-3 sm:p-4 rounded-xl bg-[#141b25] border border-white/10 flex flex-row sm:flex-col items-center sm:items-start justify-between sm:justify-center transition-all duration-300 ease-out hover:scale-[1.03] hover:-translate-y-1 hover:border-slate-300/40 hover:bg-[#1a2332] hover:shadow-[0_12px_24px_rgba(0,0,0,0.4),0_0_16px_rgba(155,183,212,0.2)] cursor-default">
+                      <span className="font-label text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0 sm:mb-1">
                         NOMOR ANTREAN
                       </span>
-                      <span className="font-headline font-black tracking-tight text-white tabular-nums text-2xl sm:text-4xl lg:text-5xl group-hover/token:text-blue-300 transition-colors">
+                      <span className="font-headline font-black tracking-tight text-white tabular-nums text-3xl sm:text-4xl lg:text-5xl group-hover/token:text-blue-300 transition-colors">
                         A-012
                       </span>
                     </div>
@@ -136,10 +136,10 @@ export default function CustomerAntreanView({
                         <span className="font-label text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
                           Pelanggan &amp; Layanan
                         </span>
-                        <h3 className="font-headline font-bold text-white text-xs sm:text-base">
+                        <h3 className="font-headline font-bold text-white text-sm sm:text-base">
                           Dimas P.
                         </h3>
-                        <p className="text-[11px] sm:text-xs text-slate-300 flex items-center gap-1.5 pt-0.5">
+                        <p className="text-xs text-slate-300 flex items-center gap-1.5 pt-0.5">
                           <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-[#7b92ad]">content_cut</span>
                           <span>Haircut (Hairwash, Styling)</span>
                         </p>
@@ -237,21 +237,26 @@ export default function CustomerAntreanView({
             <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/30 to-transparent pointer-events-none" />
 
             {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
               <div>
                 <h2 className="font-headline text-base sm:text-lg font-black uppercase tracking-wider text-white">
                   DAFTAR ANTREAN HARI INI
                 </h2>
                 <p className="text-xs text-slate-300">Pantauan antrean berjalan di studio</p>
               </div>
-              <div className="font-label text-xs uppercase tracking-wider text-slate-300 font-bold px-3 py-1.5 rounded-lg bg-[#141b25] border border-white/10 shadow-sm transition-transform duration-200 hover:scale-105 cursor-default">
-                REAL-TIME VIEW
+              <div className="flex items-center gap-2">
+                <span className="sm:hidden text-[10px] font-label text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1 bg-[#141b25] px-2.5 py-1 rounded-lg border border-white/10">
+                  <span className="material-symbols-outlined text-[13px]">swipe</span> Geser
+                </span>
+                <div className="font-label text-xs uppercase tracking-wider text-slate-300 font-bold px-3 py-1.5 rounded-lg bg-[#141b25] border border-white/10 shadow-sm transition-transform duration-200 hover:scale-105 cursor-default">
+                  REAL-TIME VIEW
+                </div>
               </div>
             </div>
 
             {/* Table Responsive Container */}
-            <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#141b25]/90">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#141b25]/90 [scrollbar-width:thin] [scrollbar-color:rgba(123,146,173,0.3)_transparent]">
+              <table className="w-full min-w-[620px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 text-[11px] font-label font-bold uppercase tracking-wider text-slate-300 bg-[#161e29]/95">
                     <th className="py-3.5 px-4">NO</th>

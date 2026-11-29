@@ -223,13 +223,13 @@ export default function CustomerRiwayatView({
                       )}
                     </div>
 
-                    <div className="lg:col-span-6 flex flex-col sm:flex-row items-start sm:items-center justify-between lg:justify-end gap-3 sm:gap-4 pt-4 lg:pt-0 border-t lg:border-t-0 border-white/10">
+                    <div className="lg:col-span-6 flex flex-row items-center justify-between lg:justify-end gap-3 sm:gap-4 pt-3 sm:pt-4 lg:pt-0 border-t lg:border-t-0 border-white/10 w-full">
                       <div className="flex flex-col lg:text-right">
-                        <span className="font-label text-[11px] uppercase tracking-wider text-slate-400 font-bold">
+                        <span className="font-label text-[10px] sm:text-[11px] uppercase tracking-wider text-slate-400 font-bold">
                           Total Pembayaran
                         </span>
                         <span
-                          className={`font-headline text-xl sm:text-2xl font-black tracking-tight tabular-nums block transition-transform duration-300 ${isCancelled
+                          className={`font-headline text-lg sm:text-2xl font-black tracking-tight tabular-nums block transition-transform duration-300 ${isCancelled
                               ? 'text-slate-500'
                               : 'text-[#9cb4cc] group-hover:scale-105 group-hover:text-blue-300'
                             }`}
@@ -238,7 +238,7 @@ export default function CustomerRiwayatView({
                         </span>
                       </div>
                       {item.canViewTicket && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => onOpenTicket(item.id)}

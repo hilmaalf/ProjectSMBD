@@ -14,3 +14,4 @@ export function cekBuka(sekarang: Date = new Date()): boolean {
         menitIni < keMenit(studio.jamTutup)
     );
 }
+

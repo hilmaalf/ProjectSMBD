@@ -72,7 +72,7 @@ export default function CustomerPortal({
 
       {/* ================= DESKTOP & MOBILE HEADER ================= */}
       <header className="fixed top-0 left-0 right-0 z-40 bg-[#18212c]/90 backdrop-blur-xl border-b border-white/10 shadow-lg">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3 sm:gap-4">
           {/* Brand Logo: Hover turns background solid white and text black like homescreen */}
           <button
             type="button"
@@ -86,11 +86,11 @@ export default function CustomerPortal({
             className="group flex items-center shrink-0 cursor-pointer text-left"
             title="Studio Cukur Boyolali"
           >
-            <div className="rounded-sm border-[2.5px] border-white px-2.5 py-1 text-center tracking-tighter text-white transition-colors duration-200 group-hover:bg-white group-hover:text-neutral-900">
-              <div className="font-display text-[14px] font-black leading-none group-hover:text-neutral-900 transition-colors">
+            <div className="rounded-sm border-[2px] sm:border-[2.5px] border-white px-2 sm:px-2.5 py-0.5 sm:py-1 text-center tracking-tighter text-white transition-colors duration-200 group-hover:bg-white group-hover:text-neutral-900">
+              <div className="font-display text-[12px] sm:text-[14px] font-black leading-none group-hover:text-neutral-900 transition-colors">
                 STUDIO
               </div>
-              <div className="font-display text-[14px] font-black leading-none group-hover:text-neutral-900 transition-colors">
+              <div className="font-display text-[12px] sm:text-[14px] font-black leading-none group-hover:text-neutral-900 transition-colors">
                 CUKUR
               </div>
             </div>
@@ -117,16 +117,16 @@ export default function CustomerPortal({
           </nav>
 
           {/* User Profile Capsule with Person Icon & Name Placement */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="group/user flex items-center gap-3 p-1.5 rounded-2xl hover:bg-white/5 transition-all duration-200 cursor-default">
-              <div className="w-9 h-9 rounded-xl bg-[#232d3b] border border-white/15 flex items-center justify-center text-white shadow-sm transition-all duration-300 ease-out group-hover/user:scale-110 group-hover/user:border-[#a7c9f8]/50 group-hover/user:shadow-[0_0_12px_rgba(167,201,248,0.25)]">
-                <span className="material-symbols-outlined text-[18px] text-[#9cb4cc]">person</span>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="group/user flex items-center gap-2 sm:gap-3 p-1 sm:p-1.5 rounded-2xl hover:bg-white/5 transition-all duration-200 cursor-default">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#232d3b] border border-white/15 flex items-center justify-center text-white shadow-sm transition-all duration-300 ease-out group-hover/user:scale-110 group-hover/user:border-[#a7c9f8]/50 group-hover/user:shadow-[0_0_12px_rgba(167,201,248,0.25)] shrink-0">
+                <span className="material-symbols-outlined text-[16px] sm:text-[18px] text-[#9cb4cc]">person</span>
               </div>
-              <div className="hidden sm:flex flex-col text-left leading-tight">
-                <span className="font-headline text-xs font-bold text-white">
+              <div className="flex flex-col text-left leading-tight max-w-[85px] sm:max-w-[140px]">
+                <span className="font-headline text-[11px] sm:text-xs font-bold text-white truncate">
                   {userName}
                 </span>
-                <span className="font-headline text-[10px] uppercase tracking-wider text-[#9cb4cc] font-bold">
+                <span className="font-headline text-[8px] sm:text-[10px] uppercase tracking-wider text-[#9cb4cc] font-bold">
                   {isAdmin ? 'ADMIN' : 'CUSTOMER'}
                 </span>
               </div>
@@ -136,20 +136,20 @@ export default function CustomerPortal({
               <button
                 type="button"
                 onClick={onNavigateAdmin}
-                className="w-9 h-9 rounded-xl bg-[#232d3b] hover:bg-[#2b3747] border border-white/15 flex items-center justify-center text-white hover:border-[#a7c9f8]/40 hover:shadow-[0_0_15px_rgba(167,201,248,0.25)] transition-all cursor-pointer active:scale-95"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#232d3b] hover:bg-[#2b3747] border border-white/15 flex items-center justify-center text-white hover:border-[#a7c9f8]/40 hover:shadow-[0_0_15px_rgba(167,201,248,0.25)] transition-all cursor-pointer active:scale-95"
                 title="Masuk ke Konsol Admin"
               >
-                <span className="material-symbols-outlined text-[18px] text-slate-300">admin_panel_settings</span>
+                <span className="material-symbols-outlined text-[16px] sm:text-[18px] text-slate-300">admin_panel_settings</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3 py-2 rounded-xl bg-[#232d3b] hover:bg-rose-500/15 text-xs text-slate-300 hover:text-rose-200 border border-white/10 hover:border-rose-500/30 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#232d3b] hover:bg-rose-500/15 text-xs text-slate-300 hover:text-rose-200 border border-white/10 hover:border-rose-500/30 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
               title="Keluar"
             >
-              <span className="material-symbols-outlined text-[16px]">logout</span>
+              <span className="material-symbols-outlined text-[15px] sm:text-[16px]">logout</span>
               <span className="hidden lg:inline text-[11px] font-headline uppercase font-bold">Keluar</span>
             </button>
           </div>
@@ -157,7 +157,7 @@ export default function CustomerPortal({
       </header>
 
       {/* ================= MAIN CONTENT VIEW WITH SMOOTH TRANSITION ================= */}
-      <main className="pt-20 flex-1 flex flex-col">
+      <main className="pt-16 sm:pt-20 flex-1 flex flex-col">
         <div key={activeTab} className="w-full flex-1 flex flex-col animate-fadeSlide">
           {activeTab === 'antrean' && (
             <CustomerAntreanView
@@ -192,65 +192,48 @@ export default function CustomerPortal({
       </main>
 
       {/* ================= MOBILE BOTTOM NAVIGATION ================= */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#161e29]/95 backdrop-blur-xl border-t border-white/10 py-1.5 px-2 flex items-center justify-around shadow-2xl">
-        <button
-          type="button"
-          onClick={() => handleTabChange('antrean')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'antrean' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">door_front</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Antrean</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('booking')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'booking' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">calendar_month</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Booking</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('pricelist')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'pricelist' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">format_list_bulleted</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Harga</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('shop')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'shop' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Shop</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('riwayat')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'riwayat' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">history</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Riwayat</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('tiket-saya')}
-          className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${activeTab === 'tiket-saya' ? 'text-[#9cb4cc] font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-        >
-          <span className="material-symbols-outlined text-[20px]">confirmation_number</span>
-          <span className="text-[10px] font-headline mt-0.5 uppercase">Tiket</span>
-        </button>
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#161e29]/95 backdrop-blur-xl border-t border-white/10 px-1.5 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-[0_-10px_25px_rgba(0,0,0,0.5)]">
+        {NAV_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          const icons = {
+            antrean: 'door_front',
+            booking: 'calendar_month',
+            pricelist: 'format_list_bulleted',
+            shop: 'shopping_bag',
+            riwayat: 'history',
+            'tiket-saya': 'confirmation_number',
+          };
+          const labels = {
+            antrean: 'Antrean',
+            booking: 'Booking',
+            pricelist: 'Harga',
+            shop: 'Shop',
+            riwayat: 'Riwayat',
+            'tiket-saya': 'Tiket',
+          };
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleTabChange(tab.id)}
+              className={`flex-1 min-w-0 max-w-[62px] flex flex-col items-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer ${isActive
+                ? 'bg-white/15 text-white font-black shadow-sm border border-white/20'
+                : 'text-slate-400 hover:text-white border border-transparent'
+                }`}
+            >
+              <span className={`material-symbols-outlined text-[19px] transition-transform duration-200 ${isActive ? 'scale-110 text-white' : 'text-slate-400'}`}>
+                {icons[tab.id]}
+              </span>
+              <span className={`text-[9px] font-headline mt-0.5 uppercase tracking-tight truncate w-full text-center ${isActive ? 'font-black text-white' : 'font-semibold'}`}>
+                {labels[tab.id]}
+              </span>
+            </button>
+          );
+        })}
       </nav>
 
       {/* ================= FOOTER ================= */}
-      <footer className="w-full bg-[#161e29]/95 backdrop-blur-md mt-16 pb-16 md:pb-6 border-t border-white/10 text-slate-300">
+      <footer className="w-full bg-[#161e29]/95 backdrop-blur-md mt-16 pb-28 md:pb-8 border-t border-white/10 text-slate-300">
         <div className="max-w-7xl mx-auto px-6 py-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
             <div className="flex flex-col space-y-1.5">

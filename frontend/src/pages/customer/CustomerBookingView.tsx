@@ -235,14 +235,14 @@ export default function CustomerBookingView({
                           : 'metallic-glass bg-[#1c2432]/95 border border-white/20 text-slate-300 hover:border-slate-300/40 hover:bg-[#1c2635] hover:text-white hover:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_0_12px_rgba(155,183,212,0.18)]'
                           }`}
                       >
-                        <div className="flex items-center gap-2.5 sm:gap-3">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                           <div
                             className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-[#7b92ad] bg-[#7b92ad]' : 'border-white/30 bg-transparent'
                               }`}
                           >
                             {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-neutral-900" />}
                           </div>
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 sm:gap-2">
                               <span className="text-[9px] sm:text-[10px] font-label font-bold text-slate-400 uppercase tracking-wider">
                                 {srv.category}
@@ -252,7 +252,7 @@ export default function CustomerBookingView({
                                 {srv.duration}
                               </span>
                             </div>
-                            <h3 className="font-headline font-bold text-xs sm:text-sm text-white group-hover:text-blue-100 transition-colors">
+                            <h3 className="font-headline font-bold text-xs sm:text-sm text-white group-hover:text-blue-100 transition-colors leading-snug truncate sm:whitespace-normal">
                               {srv.name}
                             </h3>
                           </div>
@@ -328,7 +328,7 @@ export default function CustomerBookingView({
             </div>
 
             {/* RIGHT COLUMN: STICKY BOOKING SUMMARY PANEL (5 / 12) */}
-            <aside className="lg:col-span-5 xl:col-span-4 sticky top-24">
+            <aside className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24">
               <div className="metallic-glass relative overflow-hidden rounded-xl sm:rounded-2xl bg-[#1c2432]/95 p-3.5 sm:p-6 lg:p-7 text-white shadow-2xl border border-white/20 backdrop-blur-xl transition-all duration-300 ease-out hover:scale-[1.01] hover:-translate-y-1 hover:border-slate-300/40 hover:shadow-[0_24px_50px_rgba(0,0,0,0.45),0_0_24px_rgba(155,183,212,0.2)]">
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#7b92ad] to-transparent" />
 

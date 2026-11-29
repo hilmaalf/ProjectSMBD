@@ -36,7 +36,7 @@ export default function CancelBookingModal({
       onClick={handleClose}
     >
       <div
-        className="relative w-full max-w-[420px] rounded-2xl bg-[#1c2432]/98 border border-white/20 shadow-2xl p-6 sm:p-7 flex flex-col items-center text-center animate-scaleUp"
+        className="relative w-full max-w-[420px] max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#1c2432]/98 border border-white/20 shadow-2xl p-5 sm:p-7 flex flex-col items-center text-center animate-scaleUp"
         style={{
           boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
         }}

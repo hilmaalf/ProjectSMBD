@@ -84,8 +84,8 @@ export default function CustomerTiketSayaView({
                 <div className="rounded-xl sm:rounded-2xl p-3 sm:p-5 lg:p-6 bg-[#141b25] border border-white/10 shadow-inner space-y-3 sm:space-y-5 transition-all duration-300 ease-out hover:border-slate-300/30 hover:bg-[#161f2c]">
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-center">
                     {/* Ticket Number */}
-                    <div className="sm:col-span-5 flex flex-col justify-center">
-                      <span className="font-label text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0.5 sm:mb-1">
+                    <div className="sm:col-span-5 flex flex-row sm:flex-col items-center sm:items-start justify-between sm:justify-center">
+                      <span className="font-label text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0 sm:mb-1">
                         NOMOR TIKET ANDA
                       </span>
                       <div className="flex items-baseline">
@@ -96,7 +96,7 @@ export default function CustomerTiketSayaView({
                     </div>
 
                     {/* Guest Details Grid */}
-                    <div className="sm:col-span-7 grid grid-cols-1 gap-2 sm:gap-3.5 text-xs sm:border-l sm:border-white/10 sm:pl-6">
+                    <div className="sm:col-span-7 grid grid-cols-1 gap-2 sm:gap-3.5 text-xs pt-2.5 sm:pt-0 sm:border-l sm:border-white/10 sm:pl-6 border-t sm:border-t-0 border-white/10">
                       <div>
                         <span className="font-label text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
                           NAMA PEMESAN

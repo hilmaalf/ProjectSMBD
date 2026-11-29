@@ -188,11 +188,11 @@ export default function CustomerShopView() {
           </div>
 
           {/* Filter Tabs */}
-          <div className="flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-xl bg-[#18212c]/90 border border-white/15 self-start sm:self-auto overflow-x-auto shadow-md backdrop-blur-sm">
+          <div className="flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-xl bg-[#18212c]/90 border border-white/15 self-start sm:self-auto overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0 shadow-md backdrop-blur-sm">
             <button
               type="button"
               onClick={() => handleFilterChange('all')}
-              className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 ${filter === 'all'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 whitespace-nowrap shrink-0 ${filter === 'all'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
@@ -202,7 +202,7 @@ export default function CustomerShopView() {
             <button
               type="button"
               onClick={() => handleFilterChange('styling')}
-              className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 ${filter === 'styling'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 whitespace-nowrap shrink-0 ${filter === 'styling'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
@@ -212,7 +212,7 @@ export default function CustomerShopView() {
             <button
               type="button"
               onClick={() => handleFilterChange('care')}
-              className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 ${filter === 'care'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 whitespace-nowrap shrink-0 ${filter === 'care'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
@@ -222,7 +222,7 @@ export default function CustomerShopView() {
             <button
               type="button"
               onClick={() => handleFilterChange('tools')}
-              className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 ${filter === 'tools'
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-headline font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer hover:scale-[1.03] active:scale-95 whitespace-nowrap shrink-0 ${filter === 'tools'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
@@ -233,7 +233,7 @@ export default function CustomerShopView() {
         </div>
 
         {/* MAIN PRODUCT CATALOG GRID */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
           {paginatedProducts.map((p) => (
             <article
               key={p.id}
