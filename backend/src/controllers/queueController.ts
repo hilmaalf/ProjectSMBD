@@ -10,27 +10,31 @@ const nomor = (n: number): string => `Q-${String(n).padStart(3, '0')}`;
 // Info satu tanggal: buka atau tutup beserta alasannya, dan jam operasional
 const META_SQL = `
   SELECT d.tanggal::text AS tanggal,
+         br.branch_id,
+         br.nama_cabang,
          EXTRACT(ISODOW FROM d.tanggal)::int AS isodow,
-         fn_is_bookable_date(d.tanggal) AS buka,
-         (fn_is_bookable_date(d.tanggal) AND (
+         fn_is_bookable_date(d.tanggal, br.branch_id) AS buka,
+         (fn_is_bookable_date(d.tanggal, br.branch_id) AND (
             d.tanggal <> now_wib()::date
-            OR (now_wib()::time >= s.jam_buka AND now_wib()::time < s.jam_tutup)
+            OR (now_wib()::time >= COALESCE(br.jam_buka, s.jam_buka) AND now_wib()::time < COALESCE(br.jam_tutup, s.jam_tutup))
          )) AS buka_sekarang,
          COALESCE(
            (SELECT t.keterangan FROM tanggal_tutup t WHERE t.tanggal = d.tanggal),
            CASE WHEN s.status = 'Tutup' THEN 'Penerimaan antrean sedang ditutup'
+                WHEN br.is_active = FALSE THEN 'Cabang sedang nonaktif'
                 WHEN NOT (EXTRACT(ISODOW FROM d.tanggal)::int::text
-                          = ANY (string_to_array(replace(s.hari_operasional, ' ', ''), ',')))
+                          = ANY (string_to_array(replace(COALESCE(br.hari_operasional, s.hari_operasional), ' ', ''), ',')))
                 THEN 'Bukan hari operasional'
                 WHEN d.tanggal = now_wib()::date
-                     AND (now_wib()::time < s.jam_buka OR now_wib()::time >= s.jam_tutup)
+                     AND (now_wib()::time < COALESCE(br.jam_buka, s.jam_buka) OR now_wib()::time >= COALESCE(br.jam_tutup, s.jam_tutup))
                 THEN 'Di luar jam operasional' END
          ) AS alasan_tutup,
-         to_char(s.jam_buka, 'HH24:MI') AS jam_buka,
-         to_char(s.jam_tutup, 'HH24:MI') AS jam_tutup,
-         fn_block_minutes() AS menit_per_blok
+         to_char(COALESCE(br.jam_buka, s.jam_buka), 'HH24:MI') AS jam_buka,
+         to_char(COALESCE(br.jam_tutup, s.jam_tutup), 'HH24:MI') AS jam_tutup,
+         fn_block_minutes(br.branch_id) AS menit_per_blok
   FROM (SELECT COALESCE($1::date, now_wib()::date) AS tanggal) d
   CROSS JOIN setting_operasional s
+  LEFT JOIN branches br ON br.branch_id = COALESCE($2::uuid, fn_default_branch_id())
   WHERE s.setting_id = 1`;
 
 // GET /queues/slots?tanggal=YYYY-MM-DD  (publik, tanpa tanggal = hari ini)
@@ -42,7 +46,7 @@ export const getSlots = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    const meta = (await pool.query(META_SQL, [q.data.tanggal ?? null])).rows[0];
+    const meta = (await pool.query(META_SQL, [q.data.tanggal ?? null, q.data.branch_id ?? null])).rows[0];
     if (!meta) {
       res.status(503).json({ message: 'Pengaturan operasional belum diisi' });
       return;
@@ -53,12 +57,14 @@ export const getSlots = async (req: Request, res: Response): Promise<void> => {
               to_char(jam_mulai, 'HH24:MI') AS jam_mulai,
               to_char(jam_selesai, 'HH24:MI') AS jam_selesai,
               status, is_mine
-       FROM fn_slots($1::date, $2::boolean, $3::uuid) ORDER BY blok`,
-      [meta.tanggal, isStaff(req), customerId]
+       FROM fn_slots($1::date, $2::boolean, $3::uuid, $4::uuid) ORDER BY blok`,
+      [meta.tanggal, isStaff(req), customerId, meta.branch_id ?? null]
     );
 
     res.json({
       tanggal: meta.tanggal,
+      branch_id: meta.branch_id ?? null,
+      nama_cabang: meta.nama_cabang ?? null,
       hari: HARI[meta.isodow],
       buka: meta.buka,
       buka_sekarang: meta.buka_sekarang,
@@ -85,7 +91,7 @@ export const getLive = async (req: Request, res: Response): Promise<void> => {
   const customerId = req.user?.role === 'User' ? req.user.id : null;
 
   try {
-    const meta = (await pool.query(META_SQL, [q.data.tanggal ?? null])).rows[0];
+    const meta = (await pool.query(META_SQL, [q.data.tanggal ?? null, q.data.branch_id ?? null])).rows[0];
     if (!meta) {
       res.status(503).json({ message: 'Pengaturan operasional belum diisi' });
       return;
@@ -94,7 +100,7 @@ export const getLive = async (req: Request, res: Response): Promise<void> => {
     const rows = (
       await pool.query(
         `SELECT v.booking_id, v.queue_number, v.blok_awal, v.jumlah_blok, v.status, v.queue_order,
-                v.treatment_name, v.nama_depan,
+                v.treatment_name, v.nama_depan, v.branch_id, v.nama_cabang, v.barber_id, v.nama_kapster,
                 to_char(v.jam_mulai, 'HH24:MI') AS jam_mulai,
                 to_char(v.jam_selesai, 'HH24:MI') AS jam_selesai,
                 (v.customer_id IS NOT NULL AND v.customer_id = $2::uuid) AS is_mine,
@@ -106,8 +112,9 @@ export const getLive = async (req: Request, res: Response): Promise<void> => {
          JOIN treatments t ON t.treatment_id = b.treatment_id
          LEFT JOIN users u ON u.user_id = b.customer_id
          WHERE v.tanggal = $1::date
+           AND ($3::uuid IS NULL OR v.branch_id = $3::uuid)
          ORDER BY v.blok_awal`,
-        [meta.tanggal, customerId]
+        [meta.tanggal, customerId, meta.branch_id ?? null]
       )
     ).rows;
 
@@ -118,6 +125,10 @@ export const getLive = async (req: Request, res: Response): Promise<void> => {
       jumlah_blok: r.jumlah_blok,
       nama: staff ? r.nama_lengkap : r.nama_depan,
       treatment: r.treatment_name,
+      branch_id: r.branch_id ?? null,
+      nama_cabang: r.nama_cabang ?? null,
+      barber_id: r.barber_id ?? null,
+      nama_kapster: r.nama_kapster ?? null,
       jam_mulai: r.jam_mulai,
       jam_selesai: r.jam_selesai,
       status: r.status,
@@ -130,6 +141,8 @@ export const getLive = async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       tanggal: meta.tanggal,
+      branch_id: meta.branch_id ?? null,
+      nama_cabang: meta.nama_cabang ?? null,
       hari: HARI[meta.isodow],
       buka: meta.buka,
       buka_sekarang: meta.buka_sekarang,
@@ -152,6 +165,7 @@ const BOOKING_ERRORS: Record<string, [number, string]> = {
   OUT_OF_WINDOW: [400, 'Tanggal di luar jadwal pemesanan'],
   TREATMENT_INACTIVE: [404, 'Treatment tidak ditemukan atau tidak aktif'],
   BLOCK_INVALID: [400, 'Blok waktu tidak valid'],
+  BARBER_INVALID: [400, 'Kapster tidak ditemukan atau tidak aktif di cabang ini'],
   EXCEEDS_CLOSING: [400, 'Blok melewati jam tutup'],
   SLOT_PASSED: [409, 'Blok waktu sudah terlewat atau kurang dari 15 menit lagi'],
   ALREADY_BOOKED: [409, 'Kamu sudah punya antrean di tanggal tersebut'],
@@ -165,21 +179,22 @@ export const createQueue = async (req: Request, res: Response): Promise<void> =>
     res.status(400).json({ message: body.error.issues[0].message });
     return;
   }
-  const { treatment_id, tanggal, blok } = body.data;
+  const { treatment_id, tanggal, blok, branch_id, barber_id } = body.data;
   const user = req.user!;
   const ip = req.ip ?? '0.0.0.0';
 
   try {
     const out = await withTx({ id: user.id, role: user.role, email: user.email, ip }, async (c) => {
       const r = await c.query(
-        'SELECT * FROM sp_assign_queue($1::uuid, $2::uuid, $3::date, $4::int, $5::varchar)',
-        [user.id, treatment_id, tanggal, blok, 'Website']
+        'SELECT * FROM sp_assign_queue($1::uuid, $2::uuid, $3::date, $4::int, $5::varchar, NULL, NULL, NULL, $6::uuid, $7::uuid)',
+        [user.id, treatment_id, tanggal, blok, 'Website', branch_id ?? null, barber_id ?? null]
       );
       const row = r.rows[0];
       if (row.result !== 'SUCCESS') return { result: row.result as string };
 
       const d = await c.query(
         `SELECT booking_id AS id, queue_number, tanggal::text AS tanggal, blok_awal AS blok,
+                branch_id, nama_cabang, barber_id, nama_kapster,
                 to_char(jam_mulai, 'HH24:MI') AS jam_mulai, to_char(jam_selesai, 'HH24:MI') AS jam_selesai,
                 treatment_name AS treatment
          FROM v_live_queue WHERE booking_id = $1`,

@@ -120,6 +120,14 @@ export default function CustomerShopView() {
   const handleConfirmOrder = async () => {
     if (!confirmProduct || submittingOrder) return;
     setOrderError(null);
+    if (!Number.isInteger(orderQty) || orderQty < 1) {
+      setOrderError('Jumlah pesanan minimal 1 unit.');
+      return;
+    }
+    if (orderQty > confirmProduct.stock) {
+      setOrderError(`Jumlah pesanan melebihi stok tersedia (${confirmProduct.stock}).`);
+      return;
+    }
     setSubmittingOrder(true);
     try {
       const res = await api.post<{

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/app.js",
     "seed:superadmin": "tsx src/scripts/seedSuperAdmin.ts",
+    "seed:owner": "tsx src/scripts/seedOwnerAdmin.ts",
     "dev:worker": "tsx watch src/workers/telegramWorker.ts",
     "start:worker": "node dist/workers/telegramWorker.js"
   },

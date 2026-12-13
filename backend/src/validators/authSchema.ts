@@ -41,7 +41,7 @@ export const loginSchema = z.object({
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().trim().toLowerCase().min(1, 'Email wajib diisi').max(100, 'Email maksimal 100 karakter').email('Format email tidak valid'),
+  email: z.string().trim().toLowerCase().min(1, 'Email tidak valid').max(100, 'Email tidak valid').email('Email tidak valid'),
   turnstileToken: z.string().min(1, 'Verifikasi captcha wajib'),
 });
 

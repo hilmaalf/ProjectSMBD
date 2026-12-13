@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import auth, { requireRole } from '../middleware/auth';
+import auth, { optionalAuth, requireRole } from '../middleware/auth';
 import {
   listProducts,
   createProduct,
@@ -32,7 +32,7 @@ const publicLimiter = rateLimit({
  *       200:
  *         description: Daftar produk
  */
-router.get('/', publicLimiter, listProducts);
+router.get('/', publicLimiter, optionalAuth, listProducts);
 
 /**
  * @openapi

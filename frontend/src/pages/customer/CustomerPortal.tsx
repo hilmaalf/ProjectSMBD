@@ -10,6 +10,7 @@ import SlotUnavailableModal from './modals/SlotUnavailableModal';
 import CancelBookingModal from './modals/CancelBookingModal';
 import ReviewModal from './modals/ReviewModal';
 import { useAuth } from '../../context/AuthContext';
+import { studio } from '../../data/studio';
 
 const NAV_TABS = [
   { id: 'antrean', label: 'ANTREAN' },
@@ -31,7 +32,14 @@ export default function CustomerPortal({
   const [isSlotModalOpen, setIsSlotModalOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [reviewTicketInfo] = useState({ code: '-', service: '-' });
+  const [reviewTicketInfo, setReviewTicketInfo] = useState<{
+    id: string;
+    jenis: 'layanan' | 'produk';
+    code: string;
+    service: string;
+    branchName?: string;
+    barberName?: string;
+  }>({ id: '', jenis: 'layanan', code: '-', service: '-' });
   const [selectedTicket, setSelectedTicket] = useState<any>(null);
   const [preselectedTreatment, setPreselectedTreatment] = useState<string | null>(null);
   const [cancelNotice, setCancelNotice] = useState('');
@@ -47,6 +55,7 @@ export default function CustomerPortal({
   const userName = activeUser?.fullName || 'Customer';
   const role = String(activeUser?.role || '').toLowerCase();
   const isAdmin = role === 'admin' || role === 'superadmin';
+  const isOwner = role === 'admin' && Boolean(activeUser?.isOwner);
 
   const handleTabChange = (tab) => {
     if (tab === activeTab) return;
@@ -135,8 +144,8 @@ export default function CustomerPortal({
                 <span className="font-headline text-[11px] sm:text-xs font-bold text-white truncate">
                   {userName}
                 </span>
-                <span className="font-headline text-[8px] sm:text-[10px] uppercase tracking-wider text-[#9cb4cc] font-bold">
-                  {isAdmin ? 'ADMIN' : 'CUSTOMER'}
+            <span className="font-headline text-[8px] sm:text-[10px] uppercase tracking-wider text-[#9cb4cc] font-bold">
+                  {role === 'superadmin' ? 'SUPERADMIN' : isOwner ? 'OWNER' : isAdmin ? 'STAFF' : 'CUSTOMER'}
                 </span>
               </div>
             </div>
@@ -220,7 +229,19 @@ export default function CustomerPortal({
           {activeTab === 'shop' && <CustomerShopView />}
           {activeTab === 'riwayat' && (
             <CustomerRiwayatView
+              refreshKey={queueRefreshKey}
               onOpenTicket={handleOpenTicket}
+              onReviewTicket={(item) => {
+                setReviewTicketInfo({
+                  id: item.id,
+                  jenis: item.jenis === 'produk' ? 'produk' : 'layanan',
+                  code: item.nomor || '-',
+                  service: item.treatment || '-',
+                  branchName: item.nama_cabang || undefined,
+                  barberName: item.nama_kapster || undefined,
+                });
+                setIsReviewModalOpen(true);
+              }}
             />
           )}
           {activeTab === 'tiket-saya' && (
@@ -296,7 +317,7 @@ export default function CustomerPortal({
                 <span>JAM OPERASIONAL</span>
               </div>
               <p className="font-body text-xs text-slate-300">
-                Rabu - Sabtu: <strong className="text-white font-bold">08.00 - 12.30 WIB</strong>
+                {studio.hariBuka}: <strong className="text-white font-bold">{studio.jamBuka} - {studio.jamTutup} WIB</strong>
               </p>
             </div>
             <div className="flex flex-col space-y-1.5">
@@ -361,8 +382,13 @@ export default function CustomerPortal({
       <ReviewModal
         isOpen={isReviewModalOpen}
         onClose={() => setIsReviewModalOpen(false)}
+        bookingId={reviewTicketInfo.id}
+        reviewType={reviewTicketInfo.jenis}
         ticketCode={reviewTicketInfo.code}
         serviceName={reviewTicketInfo.service}
+        branchName={reviewTicketInfo.branchName}
+        barberName={reviewTicketInfo.barberName}
+        onSubmitSuccess={() => setQueueRefreshKey((k) => k + 1)}
       />
     </div>
   );

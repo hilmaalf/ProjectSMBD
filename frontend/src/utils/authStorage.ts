@@ -7,6 +7,8 @@ export interface UserAccount {
     phone: string;
     email: string;
     role: string;
+    isOwner?: boolean;
+    branchId?: string | null;
     [key: string]: any;
 }
 
@@ -20,6 +22,8 @@ export function setActiveUser(user: any): void {
         email: user.email || '',
         phone: user.phone || user.no_whatsapp || '',
         role: user.role || 'User',
+        isOwner: Boolean(user.is_owner ?? user.isOwner),
+        branchId: user.branch_id ?? user.branchId ?? null,
     };
     localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(safe));
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import auth, { optionalAuth, requireRole } from '../middleware/auth';
+import auth, { optionalAuth, requireRole, requireOwner } from '../middleware/auth';
 import { getLive, getSlots, createQueue, cancelQueue } from '../controllers/queueController';
 import {
   createManualQueue,
@@ -236,7 +236,7 @@ router.get('/operational', auth, requireRole('Admin', 'SuperAdmin'), listClosedD
  *       403:
  *         description: Bukan Admin atau SuperAdmin
  */
-router.post('/operational', auth, requireRole('Admin'), setOperational);
+router.post('/operational', auth, requireOwner(), setOperational);
 
 /**
  * @openapi
@@ -297,7 +297,7 @@ router.get('/recap', auth, requireRole('Admin', 'SuperAdmin'), getQueueRecap);
  *       400:
  *         description: Format atau rentang tanggal tidak valid
  */
-router.get('/export', auth, requireRole('Admin'), exportQueues);
+router.get('/export', auth, requireRole('Admin', 'SuperAdmin'), exportQueues);
 
 /**
  * @openapi
@@ -340,6 +340,6 @@ router.get('/export', auth, requireRole('Admin'), exportQueues);
  *       409:
  *         description: Aksi tidak sesuai status, bukan antrean hari ini, atau masih ada yang dilayani
  */
-router.patch('/:id/status', auth, requireRole('Admin', 'SuperAdmin'), updateQueueStatus);
+router.patch('/:id/status', auth, requireRole('Admin'), updateQueueStatus);
 
 export default router;

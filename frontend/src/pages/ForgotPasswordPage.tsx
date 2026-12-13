@@ -19,10 +19,11 @@ export default function ForgotPasswordPage({ onNavigate }) {
     const handleSubmit = async (e) => {
         if (e) e.preventDefault();
         setError('');
+        setIsSent(false);
 
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!email.trim() || !emailRegex.test(email.trim())) {
-            setError('Format email tidak valid');
+            setError('Email tidak valid');
             return;
         }
 

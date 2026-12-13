@@ -4,6 +4,7 @@ import HeroSection from './sections/HeroSection';
 import PricelistSection from './sections/PricelistSection';
 import ProductSection from './sections/ProductSection';
 import QueueSection from './sections/QueueSection';
+import ReviewsSection from './sections/ReviewsSection';
 import AboutSection from './sections/AboutSection';
 
 // Halaman-halaman autentikasi:
@@ -226,6 +227,7 @@ function AppContent({
         <ProductSection onOrderClick={() => handlePortalEntry('shop')} />
         <QueueSection onBookingClick={() => handlePortalEntry('booking')} />
         <AboutSection />
+        <ReviewsSection />
       </main>
     </div>
   );

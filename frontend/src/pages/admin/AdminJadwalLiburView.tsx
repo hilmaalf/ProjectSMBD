@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { tanggalHariIni } from '../../lib/jam';
+import { studio } from '../../data/studio';
 
 type JenisTutup = 'Libur Nasional' | 'Cuti Bersama' | 'Manual';
 
@@ -68,7 +69,7 @@ function kategoriBadgeLabel(jenis: string): string {
 
 export default function AdminJadwalLiburView() {
   const { user } = useAuth();
-  const canManage = String(user?.role || '').toLowerCase() === 'admin';
+  const canManage = String(user?.role || '').toLowerCase() === 'admin' && Boolean(user?.isOwner);
 
   const todayStr = useMemo(() => tanggalHariIni(), []);
   const maxDateStr = useMemo(() => addYearsDateStr(todayStr, 2), [todayStr]);
@@ -537,7 +538,7 @@ export default function AdminJadwalLiburView() {
               <div className="px-4 py-3.5 flex items-center justify-between gap-2 transition-colors hover:bg-white/[0.04]">
                 <div className="flex items-center gap-2.5 font-headline font-bold text-white">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                  <span>RABU – SABTU</span>
+                  <span>{studio.hariBuka.toUpperCase()}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-headline font-bold text-[#9cb4cc] tabular-nums">
@@ -548,7 +549,9 @@ export default function AdminJadwalLiburView() {
                   </span>
                 </div>
               </div>
-              {['MINGGU', 'SENIN', 'SELASA'].map((dayName) => (
+              {['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU']
+                .filter((_, idx) => !studio.hariBukaIndex.includes(idx))
+                .map((dayName) => (
                 <div key={dayName} className="px-4 py-3 flex items-center justify-between gap-2 text-slate-300 transition-colors hover:bg-white/[0.04]">
                   <div className="flex items-center gap-2.5 font-headline font-bold text-slate-200">
                     <span className="w-2 h-2 rounded-full bg-slate-500" />
@@ -692,7 +695,7 @@ export default function AdminJadwalLiburView() {
             </div>
           ) : (
             <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-400 lg:mt-auto">
-              Mode lihat saja: SuperAdmin tidak dapat mengubah jadwal operasional atau libur.
+              Mode lihat saja: Staff tidak dapat mengubah jadwal operasional atau libur. Hubungi Owner untuk perubahan jadwal.
             </div>
           )}
         </form>

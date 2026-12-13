@@ -30,6 +30,24 @@ interface DateItem {
   badge?: string;
 }
 
+interface BranchOption {
+  id: string;
+  kode_cabang: string;
+  nama_cabang: string;
+  tipe: string;
+  kota: string;
+  alamat: string;
+}
+
+interface BarberOption {
+  id: string;
+  branch_id: string;
+  nama_kapster: string;
+  spesialisasi: string;
+  pengalaman_tahun: number;
+  avg_rating: number | null;
+}
+
 interface DateStatus {
   buka: boolean;
   alasan: string | null;
@@ -107,6 +125,10 @@ export default function CustomerBookingView({
   const todayStr = useMemo(() => tanggalHariIni(), []);
   const [weekOffset, setWeekOffset] = useState(0);
   const dates = useMemo(() => getWeekDaysWIB(weekOffset), [weekOffset]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState('');
+  const [barbers, setBarbers] = useState<BarberOption[]>([]);
+  const [selectedBarberId, setSelectedBarberId] = useState('');
   const [dateStatus, setDateStatus] = useState<Record<string, DateStatus>>({});
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [loadingTreatments, setLoadingTreatments] = useState(true);
@@ -130,9 +152,18 @@ export default function CustomerBookingView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Ambil daftar treatment aktif dari database lalu terapkan layanan yang
-  // diklik "PILIH" dari halaman Pricelist (jika ada).
+  // Ambil daftar cabang aktif dan treatment aktif
   useEffect(() => {
+    api.get('/branches')
+      .then((res) => {
+        const list: BranchOption[] = Array.isArray(res.data?.data) ? res.data.data : [];
+        setBranches(list);
+        if (list.length > 0) {
+          setSelectedBranchId((prev) => prev || list[0].id);
+        }
+      })
+      .catch(() => setBranches([]));
+
     api.get('/treatments')
       .then((res) => {
         const rawItems: Treatment[] = Array.isArray(res.data?.data) ? res.data.data : [];
@@ -150,6 +181,18 @@ export default function CustomerBookingView({
       .catch(() => setTreatments([]))
       .finally(() => setLoadingTreatments(false));
   }, [preselectedTreatment]);
+
+  // Ambil daftar kapster aktif saat cabang berubah
+  useEffect(() => {
+    if (!selectedBranchId) {
+      setBarbers([]);
+      return;
+    }
+    setSelectedBarberId('');
+    api.get('/barbers', { params: { branch_id: selectedBranchId } })
+      .then((res) => setBarbers(Array.isArray(res.data?.data) ? res.data.data : []))
+      .catch(() => setBarbers([]));
+  }, [selectedBranchId]);
 
   // Ambil status setiap tanggal pada minggu yang ditampilkan (buka/tutup/penuh)
   useEffect(() => {
@@ -169,7 +212,9 @@ export default function CustomerBookingView({
           return [id, { buka: false, alasan: null, tersedia: 0, belumDibuka: 0, total: 0, loading: false }] as const;
         }
         try {
-          const res = await api.get('/queues/slots', { params: { tanggal: id } });
+          const res = await api.get('/queues/slots', {
+            params: { tanggal: id, ...(selectedBranchId ? { branch_id: selectedBranchId } : {}) },
+          });
           const slots = Array.isArray(res.data?.data) ? res.data.data : [];
           return [
             id,
@@ -197,7 +242,7 @@ export default function CustomerBookingView({
     return () => {
       active = false;
     };
-  }, [dates, todayStr]);
+  }, [dates, todayStr, selectedBranchId]);
 
   // Pilih hari ini jika bisa dibooking; kalau tidak, tanggal tersedia pertama
   useEffect(() => {
@@ -227,13 +272,15 @@ export default function CustomerBookingView({
     if (firstNonPast && selectedDate !== firstNonPast.id) setSelectedDate(firstNonPast.id);
   }, [dates, dateStatus, selectedDate, todayStr]);
 
-  // Ambil daftar slot blok waktu berdasarkan tanggal dari database
+  // Ambil daftar slot blok waktu berdasarkan tanggal dan cabang dari database
   useEffect(() => {
     setLoadingSlots(true);
     setSelectedBlok(null);
     setHoveredBlok(null);
     setError('');
-    api.get('/queues/slots', { params: { tanggal: selectedDate } })
+    api.get('/queues/slots', {
+      params: { tanggal: selectedDate, ...(selectedBranchId ? { branch_id: selectedBranchId } : {}) },
+    })
       .then((res) => {
         setSlotMeta({
           buka: Boolean(res.data?.buka),
@@ -249,7 +296,7 @@ export default function CustomerBookingView({
         setError(err.response?.data?.message || 'Gagal memuat slot jadwal.');
       })
       .finally(() => setLoadingSlots(false));
-  }, [selectedDate]);
+  }, [selectedDate, selectedBranchId]);
 
   const selectedTreatment = treatments.find((t) => t.id === selectedTreatmentId);
   const neededBlocks = selectedTreatment
@@ -321,6 +368,8 @@ export default function CustomerBookingView({
         treatment_id: selectedTreatmentId,
         tanggal: selectedDate,
         blok: selectedBlok,
+        ...(selectedBranchId ? { branch_id: selectedBranchId } : {}),
+        ...(selectedBarberId ? { barber_id: selectedBarberId } : {}),
       });
       setSubmitting(false);
       if (onBookingSuccess) {
@@ -377,12 +426,52 @@ export default function CustomerBookingView({
         <form noValidate onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start">
           {/* LEFT WORKFLOW COLUMN */}
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4 sm:gap-8">
-            {/* 1. PILIH TANGGAL KUNJUNGAN */}
+            {/* 1. PILIH CABANG */}
+            {branches.length > 0 && (
+              <div className="flex flex-col gap-2.5 sm:gap-3.5">
+                <div className="flex items-center gap-2 sm:gap-2.5">
+                  <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-[#18212c] border border-white/15 flex items-center justify-center text-[10px] sm:text-xs font-headline font-bold text-white shadow-sm">
+                    1
+                  </span>
+                  <h2 className="font-headline text-xs sm:text-base font-black text-neutral-900 tracking-wide uppercase">
+                    PILIH CABANG
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {branches.map((br) => {
+                    const isSel = selectedBranchId === br.id;
+                    const tipeLabel = br.tipe === 'Pusat' ? 'Pusat' : 'Cabang';
+                    return (
+                      <button
+                        key={br.id}
+                        type="button"
+                        onClick={() => setSelectedBranchId(br.id)}
+                        className={`text-left p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer ${
+                          isSel
+                            ? selectedCardClass
+                            : 'metallic-glass bg-[#1c2432]/95 border-white/20 text-slate-300 hover:border-slate-300/40 hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[9px] font-headline font-black uppercase tracking-wider px-2 py-0.5 rounded bg-white/10 text-[#9cb4cc]">
+                            {tipeLabel}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">{br.kota}</span>
+                        </div>
+                        <div className="font-headline font-bold text-xs sm:text-sm text-white leading-snug">{br.nama_cabang}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 2. PILIH TANGGAL BOOKING */}
             <div className="flex flex-col gap-2.5 sm:gap-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-[#18212c] border border-white/15 flex items-center justify-center text-[10px] sm:text-xs font-headline font-bold text-white shadow-sm">
-                    1
+                    {branches.length > 0 ? 2 : 1}
                   </span>
                   <h2 className="font-headline text-xs sm:text-base font-black text-neutral-900 tracking-wide uppercase">
                     PILIH TANGGAL BOOKING
@@ -464,12 +553,12 @@ export default function CustomerBookingView({
               </div>
             </div>
 
-            {/* 2. PILIH TREATMENT */}
+            {/* 3. PILIH LAYANAN */}
             <div className="flex flex-col gap-2.5 sm:gap-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-[#18212c] border border-white/15 flex items-center justify-center text-[10px] sm:text-xs font-headline font-bold text-white shadow-sm">
-                    2
+                    {branches.length > 0 ? 3 : 2}
                   </span>
                   <h2 className="font-headline text-xs sm:text-base font-black text-neutral-900 tracking-wide uppercase">
                     PILIH LAYANAN
@@ -560,12 +649,61 @@ export default function CustomerBookingView({
               )}
             </div>
 
-            {/* 3. PILIH BLOK WAKTU */}
+            {/* 4. PILIH KAPSTER */}
+            <div className="flex flex-col gap-2.5 sm:gap-3.5">
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-[#18212c] border border-white/15 flex items-center justify-center text-[10px] sm:text-xs font-headline font-bold text-white shadow-sm">
+                  {branches.length > 0 ? 4 : 3}
+                </span>
+                <h2 className="font-headline text-xs sm:text-base font-black text-neutral-900 tracking-wide uppercase">
+                  PILIH KAPSTER / BARBER
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBarberId('')}
+                  className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                    selectedBarberId === ''
+                      ? selectedCardClass
+                      : 'metallic-glass bg-[#1c2432]/95 border-white/20 text-slate-300 hover:border-slate-300/40 hover:text-white'
+                  }`}
+                >
+                  <div className="font-headline font-bold text-xs text-white">Siapa Saja (Tersedia)</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">Dipilihkan otomatis oleh studio</div>
+                </button>
+                {barbers.map((bar) => {
+                  const isSel = selectedBarberId === bar.id;
+                  return (
+                    <button
+                      key={bar.id}
+                      type="button"
+                      onClick={() => setSelectedBarberId(bar.id)}
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                        isSel
+                          ? selectedCardClass
+                          : 'metallic-glass bg-[#1c2432]/95 border-white/20 text-slate-300 hover:border-slate-300/40 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-headline font-bold text-xs text-white truncate">{bar.nama_kapster}</span>
+                        {bar.avg_rating && (
+                          <span className="text-[10px] font-bold text-amber-300 shrink-0">★ {bar.avg_rating}</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[#9cb4cc] truncate mt-0.5">{bar.spesialisasi}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 5. PILIH BLOK WAKTU */}
             <div className="flex flex-col gap-2.5 sm:gap-3.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-[#18212c] border border-white/15 flex items-center justify-center text-[10px] sm:text-xs font-headline font-bold text-white shadow-sm">
-                    3
+                    {branches.length > 0 ? 5 : 4}
                   </span>
                   <h2 className="font-headline text-xs sm:text-base font-black text-neutral-900 tracking-wide uppercase">
                     PILIH BLOK WAKTU PELAYANAN
@@ -713,6 +851,24 @@ export default function CustomerBookingView({
                     Nama Pelanggan
                   </span>
                   <span className="font-headline font-bold text-white text-sm text-right truncate">{userName}</span>
+                </div>
+
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-slate-400 uppercase font-label text-[10px] tracking-wider font-bold">
+                    Cabang
+                  </span>
+                  <span className="font-headline font-semibold text-white text-right truncate max-w-[190px]">
+                    {branches.find((b) => b.id === selectedBranchId)?.nama_cabang || 'Pusat'}
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-slate-400 uppercase font-label text-[10px] tracking-wider font-bold">
+                    Kapster
+                  </span>
+                  <span className="font-headline font-semibold text-[#9cb4cc] text-right truncate max-w-[190px]">
+                    {barbers.find((b) => b.id === selectedBarberId)?.nama_kapster || 'Siapa Saja (Acak)'}
+                  </span>
                 </div>
 
                 <div className="flex justify-between items-center gap-2">

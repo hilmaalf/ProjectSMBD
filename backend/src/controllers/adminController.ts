@@ -15,7 +15,7 @@ import { sendInviteEmail, sendAdminResetEmail } from '../services/mailer';
 
 const BCRYPT_ROUNDS = 12;
 const UNDANGAN_MENIT = 24 * 60;
-const ADMIN_FIELDS = 'admin_id AS id, username, full_name, email, no_whatsapp, is_active, last_login, created_at';
+const ADMIN_FIELDS = 'admin_id AS id, username, full_name, email, no_whatsapp, branch_id, COALESCE(is_owner, FALSE) AS is_owner, is_active, last_login, created_at';
 
 const actorOf = (req: Request) => ({
   id: req.user!.id,
@@ -39,7 +39,7 @@ export const createAdmin = async (req: Request, res: Response): Promise<void> =>
     });
     return;
   }
-  const { username, full_name, email, no_whatsapp } = body.data;
+  const { username, full_name, email, no_whatsapp, branch_id } = body.data;
 
   try {
     // Domain email harus punya mail server
@@ -67,15 +67,22 @@ export const createAdmin = async (req: Request, res: Response): Promise<void> =>
 
     const actor = actorOf(req);
     const { admin, token } = await withTx(actor, async (c) => {
+      const targetBranchId =
+        branch_id ??
+        (await c.query(`SELECT fn_default_branch_id() AS id`)).rows[0]?.id ??
+        null;
       const ins = await c.query(
-        `INSERT INTO admin (username, full_name, email, no_whatsapp, password_hash)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO admin (username, full_name, email, no_whatsapp, password_hash, branch_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING ${ADMIN_FIELDS}`,
-        [username, full_name, email, no_whatsapp, hashAcak]
+        [username, full_name, email, no_whatsapp, hashAcak, targetBranchId]
       );
       const baru = ins.rows[0];
+      const brRow = baru.branch_id
+        ? (await c.query('SELECT nama_cabang FROM branches WHERE branch_id = $1', [baru.branch_id])).rows[0]
+        : null;
       const t = await buatTokenReset(c, 'Admin', baru.id, UNDANGAN_MENIT);
-      return { admin: baru, token: t };
+      return { admin: { ...baru, nama_cabang: brRow?.nama_cabang ?? null }, token: t };
     });
 
     // Email dikirim setelah akun tersimpan. Kalau gagal, akun tetap ada dan SuperAdmin diberi tahu.
@@ -130,8 +137,12 @@ export const listAdmins = async (req: Request, res: Response): Promise<void> => 
     const total = Number((await pool.query(`SELECT COUNT(*) FROM admin ${whereSql}`, params)).rows[0].count);
     const rows = (
       await pool.query(
-        `SELECT ${ADMIN_FIELDS} FROM admin ${whereSql}
-         ORDER BY created_at DESC, admin_id
+        `SELECT a.admin_id AS id, a.username, a.full_name, a.email, a.no_whatsapp,
+                a.branch_id, b.nama_cabang, COALESCE(a.is_owner, FALSE) AS is_owner, a.is_active, a.last_login, a.created_at
+         FROM admin a
+         LEFT JOIN branches b ON b.branch_id = a.branch_id
+         ${whereSql.replace(/\b(full_name|email|username|is_active)\b/g, 'a.$1')}
+         ORDER BY a.created_at DESC, a.admin_id
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, (page - 1) * limit]
       )
@@ -153,7 +164,14 @@ export const getAdmin = async (req: Request, res: Response): Promise<void> => {
     return;
   }
   try {
-    const r = await pool.query(`SELECT ${ADMIN_FIELDS} FROM admin WHERE admin_id = $1`, [id.data.id]);
+    const r = await pool.query(
+      `SELECT a.admin_id AS id, a.username, a.full_name, a.email, a.no_whatsapp,
+              a.branch_id, b.nama_cabang, COALESCE(a.is_owner, FALSE) AS is_owner, a.is_active, a.last_login, a.created_at
+       FROM admin a
+       LEFT JOIN branches b ON b.branch_id = a.branch_id
+       WHERE a.admin_id = $1`,
+      [id.data.id]
+    );
     if (r.rows.length === 0) {
       res.status(404).json({ message: 'Admin tidak ditemukan' });
       return;
@@ -204,12 +222,23 @@ export const updateAdminProfile = async (req: Request, res: Response): Promise<v
         `UPDATE admin
          SET full_name = COALESCE($2, full_name),
              no_whatsapp = COALESCE($3, no_whatsapp),
-             email = COALESCE($4, email)
+             email = COALESCE($4, email),
+             branch_id = COALESCE($5, branch_id)
          WHERE admin_id = $1
          RETURNING ${ADMIN_FIELDS}`,
-        [id.data.id, body.data.full_name ?? null, body.data.no_whatsapp ?? null, body.data.email ?? null]
+        [
+          id.data.id,
+          body.data.full_name ?? null,
+          body.data.no_whatsapp ?? null,
+          body.data.email ?? null,
+          body.data.branch_id ?? null,
+        ]
       );
-      return r.rows[0];
+      if (!r.rows[0]) return null;
+      const brRow = r.rows[0].branch_id
+        ? (await c.query('SELECT nama_cabang FROM branches WHERE branch_id = $1', [r.rows[0].branch_id])).rows[0]
+        : null;
+      return { ...r.rows[0], nama_cabang: brRow?.nama_cabang ?? null };
     });
     if (!admin) {
       res.status(404).json({ message: 'Admin tidak ditemukan' });
@@ -245,17 +274,25 @@ export const setAdminStatus = async (req: Request, res: Response): Promise<void>
   }
 
   try {
+    const check = await pool.query('SELECT COALESCE(is_owner, FALSE) AS is_owner FROM admin WHERE admin_id = $1', [
+      id.data.id,
+    ]);
+    if (check.rows.length === 0) {
+      res.status(404).json({ message: 'Admin tidak ditemukan' });
+      return;
+    }
+    if (check.rows[0].is_owner && !body.data.is_active) {
+      res.status(403).json({ message: 'Akun paten Owner tidak dapat dinonaktifkan' });
+      return;
+    }
+
     const admin = await withTx(actorOf(req), async (c) => {
       const r = await c.query(
-        'UPDATE admin SET is_active = $2 WHERE admin_id = $1 RETURNING admin_id AS id, username, full_name, is_active',
+        'UPDATE admin SET is_active = $2 WHERE admin_id = $1 RETURNING admin_id AS id, username, full_name, COALESCE(is_owner, FALSE) AS is_owner, is_active',
         [id.data.id, body.data.is_active]
       );
       return r.rows[0];
     });
-    if (!admin) {
-      res.status(404).json({ message: 'Admin tidak ditemukan' });
-      return;
-    }
     res.json({ message: admin.is_active ? 'Akun admin diaktifkan' : 'Akun admin dinonaktifkan', data: admin });
   } catch (err) {
     serverError(res, err);

@@ -27,7 +27,8 @@ const PRODUCT_COLS = `
   stok::int AS stok,
   COALESCE(satuan, 'Pcs') AS satuan,
   COALESCE(image_url, '') AS image_url,
-  (stok > 0) AS tersedia
+  is_active,
+  (is_active AND stok > 0) AS tersedia
 `;
 
 const ORDER_COLS = `
@@ -41,13 +42,25 @@ const ORDER_COLS = `
   harga_satuan::int AS harga_satuan,
   total_harga::int AS total_harga,
   status,
-  created_at
+  created_at,
+  confirmed_by_id,
+  COALESCE(confirmed_by_name, '') AS confirmed_by_name,
+  COALESCE(confirmed_by_role, '') AS confirmed_by_role,
+  confirmed_at
 `;
 
-// GET /products  (Publik)
-export const listProducts = async (_req: Request, res: Response): Promise<void> => {
+// GET /products  (Publik; admin dapat menyertakan ?all=true untuk melihat produk nonaktif)
+export const listProducts = async (req: Request, res: Response): Promise<void> => {
+  const isStaff = req.user?.role === 'Admin' || req.user?.role === 'SuperAdmin';
+  const showAll = isStaff && req.query.all === 'true';
   try {
-    const r = await pool.query(`SELECT ${PRODUCT_COLS} FROM products ORDER BY nama_barang ASC`);
+    const r = await pool.query(
+      `SELECT ${PRODUCT_COLS}
+       FROM products
+       WHERE deleted_at IS NULL
+         ${showAll ? '' : 'AND is_active = TRUE'}
+       ORDER BY is_active DESC, nama_barang ASC`
+    );
     res.json({ data: r.rows });
   } catch (err) {
     console.error(err);
@@ -62,15 +75,15 @@ export const createProduct = async (req: Request, res: Response): Promise<void> 
     res.status(400).json({ message: body.error.issues[0].message });
     return;
   }
-  const { nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url } = body.data;
+  const { nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url, is_active } = body.data;
 
   try {
     const created = await withTx(actorOf(req), async (c) => {
       const r = await c.query(
-        `INSERT INTO products (nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO products (nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, TRUE))
          RETURNING ${PRODUCT_COLS}`,
-        [nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url]
+        [nama_barang, kategori, specs, deskripsi_barang, harga_jual, stok, satuan, image_url, is_active ?? true]
       );
       return r.rows[0];
     });
@@ -98,7 +111,7 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const allowed = ['nama_barang', 'kategori', 'specs', 'deskripsi_barang', 'harga_jual', 'stok', 'satuan', 'image_url'] as const;
+  const allowed = ['nama_barang', 'kategori', 'specs', 'deskripsi_barang', 'harga_jual', 'stok', 'satuan', 'image_url', 'is_active'] as const;
   const fields = allowed
     .filter((k) => body.data[k] !== undefined)
     .map((k) => [k, body.data[k]] as const);
@@ -114,7 +127,7 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
   try {
     const updated = await withTx(actorOf(req), async (c) => {
       const r = await c.query(
-        `UPDATE products SET ${sets}, updated_at = now() WHERE product_id = $1 RETURNING ${PRODUCT_COLS}`,
+        `UPDATE products SET ${sets}, updated_at = now() WHERE product_id = $1 AND deleted_at IS NULL RETURNING ${PRODUCT_COLS}`,
         [id.data.id, ...values]
       );
       return r.rows[0] ?? null;
@@ -134,7 +147,7 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-// DELETE /products/:id  (Admin)
+// DELETE /products/:id  (Admin) - soft delete agar riwayat order tetap aman
 export const deleteProduct = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -145,7 +158,10 @@ export const deleteProduct = async (req: Request, res: Response): Promise<void> 
   try {
     const deleted = await withTx(actorOf(req), async (c) => {
       const r = await c.query(
-        'DELETE FROM products WHERE product_id = $1 RETURNING product_id AS id, nama_barang',
+        `UPDATE products
+         SET is_active = FALSE, deleted_at = now(), updated_at = now()
+         WHERE product_id = $1 AND deleted_at IS NULL
+         RETURNING product_id AS id, nama_barang`,
         [id.data.id]
       );
       return r.rows[0] ?? null;
@@ -154,12 +170,8 @@ export const deleteProduct = async (req: Request, res: Response): Promise<void> 
       res.status(404).json({ message: 'Produk tidak ditemukan' });
       return;
     }
-    res.json({ message: 'Produk berhasil dihapus', data: deleted });
-  } catch (err: any) {
-    if (err?.code === '23503') {
-      res.status(409).json({ message: 'Produk memiliki riwayat pesanan dan tidak dapat dihapus' });
-      return;
-    }
+    res.json({ message: 'Produk berhasil dihapus (soft delete)', data: deleted });
+  } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Terjadi kesalahan server' });
   }
@@ -178,11 +190,12 @@ export const createProductOrder = async (req: Request, res: Response): Promise<v
   try {
     const out = await withTx(actorOf(req), async (c) => {
       const prodRes = await c.query(
-        `SELECT ${PRODUCT_COLS} FROM products WHERE product_id = $1 FOR UPDATE`,
+        `SELECT ${PRODUCT_COLS} FROM products WHERE product_id = $1 AND deleted_at IS NULL FOR UPDATE`,
         [product_id]
       );
       const prod = prodRes.rows[0];
       if (!prod) return { error: [404, 'Produk tidak ditemukan'] as const };
+      if (!prod.is_active) return { error: [409, 'Produk sedang dinonaktifkan'] as const };
       if (!prod.tersedia || prod.stok <= 0) {
         return { error: [409, 'Stok produk sedang habis'] as const };
       }
@@ -412,10 +425,24 @@ export const updateProductOrderStatus = async (req: Request, res: Response): Pro
         );
       }
 
-      const updRes = await c.query(
-        `UPDATE product_orders SET status = $2, updated_at = now() WHERE order_id = $1 RETURNING ${ORDER_COLS}`,
-        [id.data.id, nextStatus]
-      );
+      const actorRoleLabel = req.user!.isOwner ? 'Owner' : 'Staff';
+      const actorRow = (await c.query('SELECT full_name FROM admin WHERE admin_id = $1', [req.user!.id])).rows[0];
+      const confirmedByName = String(actorRow?.full_name || req.user!.email || actorRoleLabel).trim();
+
+      const updRes =
+        nextStatus === 'pending'
+          ? await c.query(
+              `UPDATE product_orders
+               SET status = $2, confirmed_by_id = NULL, confirmed_by_name = '', confirmed_by_role = '', confirmed_at = NULL, updated_at = now()
+               WHERE order_id = $1 RETURNING ${ORDER_COLS}`,
+              [id.data.id, nextStatus]
+            )
+          : await c.query(
+              `UPDATE product_orders
+               SET status = $2, confirmed_by_id = $3, confirmed_by_name = $4, confirmed_by_role = $5, confirmed_at = now(), updated_at = now()
+               WHERE order_id = $1 RETURNING ${ORDER_COLS}`,
+              [id.data.id, nextStatus, req.user!.id, confirmedByName, actorRoleLabel]
+            );
       return { order: updRes.rows[0] };
     });
 

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import auth, { requireRole } from '../middleware/auth';
+import auth, { requireAdminManager } from '../middleware/auth';
 import {
   createAdmin,
   listAdmins,
@@ -11,8 +11,8 @@ import {
 
 const router = Router();
 
-// Semua endpoint di sini khusus SuperAdmin
-router.use(auth, requireRole('SuperAdmin'));
+// Endpoint pengelolaan akun admin: SuperAdmin (Developer) dan Owner (Admin paten)
+router.use(auth, requireAdminManager());
 
 /**
  * @openapi

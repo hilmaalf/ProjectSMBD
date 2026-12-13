@@ -247,42 +247,106 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-const nomor = (n: number): string => `Q-${String(n).padStart(3, '0')}`;
+// Riwayat layanan (bookings) dan pembelian produk (product_orders) milik satu customer.
+const ALL_TX_CTE = `
+  WITH all_tx AS (
+    SELECT 'layanan'::text AS jenis,
+           b.booking_id AS id,
+           to_char((b.tanggal + b.jam_booking), 'YYYY-MM-DD HH24:MI') AS waktu,
+           (b.tanggal + b.jam_booking)::timestamp AS sort_ts,
+           b.status::text AS status,
+           b.harga::int AS nominal,
+           ('Q-' || lpad(b.queue_number::text, 3, '0'))::text AS nomor,
+           tr.nama_treatment::text AS treatment,
+           tr.durasi::int AS durasi,
+           b.branch_id,
+           br.nama_cabang::text AS nama_cabang,
+           b.barber_id,
+           bar.nama_kapster::text AS nama_kapster,
+           rv.review_id,
+           rv.rating::int AS review_rating,
+           rv.komentar::text AS review_komentar,
+           to_char(fn_block_start(b.blok_awal, b.branch_id), 'HH24:MI') AS jam_mulai,
+           to_char(fn_block_end(b.blok_awal + b.jumlah_blok - 1, b.branch_id), 'HH24:MI') AS jam_selesai,
+           NULL::text AS kategori,
+           NULL::int AS qty,
+           NULL::int AS harga_satuan,
+           NULL::text AS satuan,
+           NULL::text AS deskripsi_barang,
+           NULL::text AS confirmed_by_name,
+           NULL::text AS confirmed_by_role,
+           NULL::text AS confirmed_at
+    FROM bookings b
+    JOIN treatments tr ON tr.treatment_id = b.treatment_id
+    LEFT JOIN branches br ON br.branch_id = b.branch_id
+    LEFT JOIN barbers bar ON bar.barber_id = b.barber_id
+    LEFT JOIN reviews rv ON rv.booking_id = b.booking_id
+    WHERE b.customer_id = $1
 
-// Riwayat layanan (bookings) milik satu customer.
+    UNION ALL
+
+    SELECT 'produk'::text AS jenis,
+           po.order_id AS id,
+           to_char(po.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS waktu,
+           (po.created_at AT TIME ZONE 'Asia/Jakarta')::timestamp AS sort_ts,
+           po.status::text AS status,
+           po.total_harga::int AS nominal,
+           po.order_code::text AS nomor,
+           po.nama_barang::text AS treatment,
+           NULL::int AS durasi,
+           NULL::uuid AS branch_id,
+           NULL::text AS nama_cabang,
+           NULL::uuid AS barber_id,
+           NULL::text AS nama_kapster,
+           rv.review_id,
+           rv.rating::int AS review_rating,
+           rv.komentar::text AS review_komentar,
+           ''::text AS jam_mulai,
+           ''::text AS jam_selesai,
+           po.kategori::text AS kategori,
+           po.qty::int AS qty,
+           po.harga_satuan::int AS harga_satuan,
+           COALESCE(pr.satuan, 'Pcs')::text AS satuan,
+           COALESCE(pr.deskripsi_barang, '')::text AS deskripsi_barang,
+           COALESCE(po.confirmed_by_name, '')::text AS confirmed_by_name,
+           COALESCE(po.confirmed_by_role, '')::text AS confirmed_by_role,
+           to_char(po.confirmed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS confirmed_at
+    FROM product_orders po
+    LEFT JOIN products pr ON pr.product_id = po.product_id
+    LEFT JOIN reviews rv ON rv.order_id = po.order_id
+    WHERE po.user_id = $1
+  )`;
+
 const TRANSACTIONS_SQL = `
-  SELECT 'layanan' AS jenis, b.booking_id AS id,
-         to_char((b.tanggal + b.jam_booking), 'YYYY-MM-DD HH24:MI') AS waktu,
-         b.status, b.harga AS nominal,
-         tr.nama_treatment AS treatment, b.queue_number AS nomor_antrean,
-         to_char(fn_block_start(b.blok_awal), 'HH24:MI') AS jam_mulai,
-         to_char(fn_block_end(b.blok_awal + b.jumlah_blok - 1), 'HH24:MI') AS jam_selesai
-  FROM bookings b
-  JOIN treatments tr ON tr.treatment_id = b.treatment_id
-  WHERE b.customer_id = $1
-    AND ($2::text = 'semua' OR $2::text = 'layanan')
-    AND ($3::text IS NULL OR b.status = $3::text)
-  ORDER BY (b.tanggal + b.jam_booking) DESC, b.booking_id
+  ${ALL_TX_CTE}
+  SELECT jenis, id, waktu, status, nominal, nomor, treatment, durasi,
+         branch_id, nama_cabang, barber_id, nama_kapster,
+         review_id, review_rating, review_komentar,
+         jam_mulai, jam_selesai, kategori, qty, harga_satuan,
+         satuan, deskripsi_barang, confirmed_by_name, confirmed_by_role, confirmed_at
+  FROM all_tx
+  WHERE ($2::text = 'semua' OR jenis = $2::text)
+    AND ($3::text IS NULL OR lower(status) = lower($3::text))
+  ORDER BY sort_ts DESC, id
   LIMIT $4 OFFSET $5`;
 
-// Versi ringan untuk menghitung total
 const TRANSACTIONS_COUNT_SQL = `
-  SELECT COUNT(*) FROM bookings b
-  WHERE b.customer_id = $1
-    AND ($2::text = 'semua' OR $2::text = 'layanan')
-    AND ($3::text IS NULL OR b.status = $3::text)`;
+  ${ALL_TX_CTE}
+  SELECT COUNT(*) FROM all_tx
+  WHERE ($2::text = 'semua' OR jenis = $2::text)
+    AND ($3::text IS NULL OR lower(status) = lower($3::text))`;
 
-// Ringkasan kunjungan yang sudah selesai untuk kartu riwayat
 const TRANSACTIONS_SUMMARY_SQL = `
-  SELECT COUNT(*) AS total_kunjungan,
-         COALESCE(SUM(b.harga), 0) AS total_pembayaran,
-         MAX(b.tanggal)::text AS kunjungan_terakhir
-  FROM bookings b
-  WHERE b.customer_id = $1
-    AND ($2::text = 'semua' OR $2::text = 'layanan')
-    AND b.status = 'Selesai'`;
+  ${ALL_TX_CTE}
+  SELECT COUNT(*) FILTER (WHERE lower(status) = 'selesai') AS total_kunjungan,
+         COUNT(*) FILTER (WHERE jenis = 'layanan' AND lower(status) = 'selesai') AS total_layanan,
+         COUNT(*) FILTER (WHERE jenis = 'produk' AND lower(status) <> 'dibatalkan') AS total_produk,
+         COALESCE(SUM(nominal) FILTER (WHERE lower(status) = 'selesai'), 0) AS total_pembayaran,
+         MAX(substr(waktu, 1, 10)) FILTER (WHERE lower(status) = 'selesai') AS kunjungan_terakhir
+  FROM all_tx
+  WHERE ($2::text = 'semua' OR jenis = $2::text)`;
 
-// GET /users/:id/transactions  (Customer, hanya dirinya sendiri) - riwayat layanan
+// GET /users/:id/transactions  (Customer, hanya dirinya sendiri) - riwayat layanan & produk
 export const getTransactions = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -312,16 +376,34 @@ export const getTransactions = async (req: Request, res: Response): Promise<void
       waktu: r.waktu,
       status: r.status,
       nominal: r.nominal,
-      nomor: nomor(r.nomor_antrean),
+      nomor: r.nomor,
       treatment: r.treatment,
+      durasi: r.durasi ?? null,
+      branch_id: r.branch_id ?? null,
+      nama_cabang: r.nama_cabang ?? null,
+      barber_id: r.barber_id ?? null,
+      nama_kapster: r.nama_kapster ?? null,
+      review_id: r.review_id ?? null,
+      review_rating: r.review_rating ?? null,
+      review_komentar: r.review_komentar ?? null,
       jam_mulai: r.jam_mulai,
       jam_selesai: r.jam_selesai,
+      kategori: r.kategori ?? null,
+      qty: r.qty ?? null,
+      harga_satuan: r.harga_satuan ?? null,
+      satuan: r.satuan ?? null,
+      deskripsi_barang: r.deskripsi_barang ?? null,
+      confirmed_by_name: r.confirmed_by_name ?? null,
+      confirmed_by_role: r.confirmed_by_role ?? null,
+      confirmed_at: r.confirmed_at ?? null,
     }));
 
     res.json({
       data,
       summary: {
         total_kunjungan: Number(summaryRow?.total_kunjungan || 0),
+        total_layanan: Number(summaryRow?.total_layanan || 0),
+        total_produk: Number(summaryRow?.total_produk || 0),
         total_pembayaran: Number(summaryRow?.total_pembayaran || 0),
         kunjungan_terakhir: summaryRow?.kunjungan_terakhir || null,
       },

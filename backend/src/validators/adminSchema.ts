@@ -28,6 +28,7 @@ export const createAdminSchema = z.object({
   full_name: nameField,
   email: z.string().trim().toLowerCase().max(100, 'Email maksimal 100 karakter').email('Format email tidak valid'),
   no_whatsapp: phoneField,
+  branch_id: z.string().uuid('ID cabang tidak valid').optional(),
 });
 
 export const idParamSchema = z.object({ id: z.string().uuid('ID admin tidak valid') });
@@ -44,9 +45,10 @@ export const updateAdminProfileSchema = z
     full_name: nameField.optional(),
     email: z.string().trim().toLowerCase().max(100, 'Email maksimal 100 karakter').email('Format email tidak valid').optional(),
     no_whatsapp: phoneField.optional(),
+    branch_id: z.string().uuid('ID cabang tidak valid').optional(),
   })
-  .refine((d) => d.full_name !== undefined || d.email !== undefined || d.no_whatsapp !== undefined, {
-    message: 'Isi minimal salah satu: full_name, email, atau no_whatsapp',
+  .refine((d) => d.full_name !== undefined || d.email !== undefined || d.no_whatsapp !== undefined || d.branch_id !== undefined, {
+    message: 'Isi minimal salah satu: full_name, email, no_whatsapp, atau branch_id',
   });
 
 export const setStatusSchema = z.object({ is_active: z.boolean() });

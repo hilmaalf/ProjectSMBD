@@ -85,17 +85,19 @@ interface Account {
   password_hash: string;
   role: Role;
   is_active: boolean;
+  is_owner: boolean;
   source: 'super_admin' | 'admin' | 'users';
+  branch_id?: string | null;
 }
 
 // Urutan prioritas jika satu email ada di lebih dari satu tabel
 const FIND_ACCOUNT_SQL = `
   SELECT * FROM (
-    SELECT super_admin_id AS id, full_name, email, password_hash, role, is_active, 'super_admin' AS source, 1 AS prio FROM super_admin
+    SELECT super_admin_id AS id, full_name, email, password_hash, role, is_active, FALSE AS is_owner, 'super_admin' AS source, NULL::uuid AS branch_id, 1 AS prio FROM super_admin
     UNION ALL
-    SELECT admin_id, full_name, email, password_hash, role, is_active, 'admin', 2 FROM admin
+    SELECT admin_id, full_name, email, password_hash, role, is_active, COALESCE(is_owner, FALSE) AS is_owner, 'admin', branch_id, 2 FROM admin
     UNION ALL
-    SELECT user_id, full_name, email, password_hash, role, is_active, 'users', 3 FROM users
+    SELECT user_id, full_name, email, password_hash, role, is_active, FALSE AS is_owner, 'users', NULL::uuid, 3 FROM users
   ) a
   WHERE a.email = $1
   ORDER BY a.prio
@@ -181,6 +183,10 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       const r = await withTx({ role: 'Guest', email, ip }, (c) => c.query(RECORD_FAILURE_SQL, [email, ip, MAX_FAILED]));
       if (r.rows[0].terkunci) {
         res.status(429).json({ message: 'Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit' });
+      } else if (!account) {
+        res.status(404).json({ message: 'Akun belum terdaftar' });
+      } else if (!account.is_active) {
+        res.status(403).json({ message: 'Akun tidak aktif' });
       } else {
         res.status(401).json({ message: GENERIC_MSG });
       }
@@ -214,7 +220,14 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     res.json({
       message: 'Login berhasil',
       expires_at: new Date(exp * 1000).toISOString(),
-      user: { id: account.id, full_name: account.full_name, email: account.email, role: account.role },
+      user: {
+        id: account.id,
+        full_name: account.full_name,
+        email: account.email,
+        role: account.role,
+        is_owner: Boolean(account.is_owner),
+        branch_id: account.branch_id ?? null,
+      },
     });
   } catch (err) {
     console.error(err);
@@ -243,9 +256,9 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 };
 
 const NAME_SQL: Record<Role, string> = {
-  SuperAdmin: 'SELECT full_name FROM super_admin WHERE super_admin_id = $1',
-  Admin: 'SELECT full_name FROM admin WHERE admin_id = $1',
-  User: 'SELECT full_name FROM users WHERE user_id = $1',
+  SuperAdmin: 'SELECT full_name, NULL::uuid AS branch_id, FALSE AS is_owner FROM super_admin WHERE super_admin_id = $1',
+  Admin: 'SELECT full_name, branch_id, COALESCE(is_owner, FALSE) AS is_owner FROM admin WHERE admin_id = $1',
+  User: 'SELECT full_name, NULL::uuid AS branch_id, FALSE AS is_owner FROM users WHERE user_id = $1',
 };
 
 // GET /auth/me - akun yang sedang login
@@ -253,7 +266,16 @@ export const me = async (req: Request, res: Response): Promise<void> => {
   const u = req.user!;
   try {
     const r = await pool.query(NAME_SQL[u.role], [u.id]);
-    res.json({ user: { id: u.id, full_name: r.rows[0]?.full_name ?? null, email: u.email, role: u.role } });
+    res.json({
+      user: {
+        id: u.id,
+        full_name: r.rows[0]?.full_name ?? null,
+        email: u.email,
+        role: u.role,
+        is_owner: Boolean(r.rows[0]?.is_owner),
+        branch_id: r.rows[0]?.branch_id ?? null,
+      },
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Terjadi kesalahan server' });
@@ -268,10 +290,10 @@ const RESET_MENIT = 30;
 
 // Urutan sama dengan login: kalau satu email ada di dua tabel, admin didahulukan
 const FIND_RESET_ACCOUNT_SQL = `
-  SELECT id, role FROM (
-    SELECT admin_id AS id, 'Admin' AS role, 1 AS prio FROM admin WHERE email = $1 AND is_active
+  SELECT id, role, is_active FROM (
+    SELECT admin_id AS id, 'Admin' AS role, is_active, 1 AS prio FROM admin WHERE email = $1
     UNION ALL
-    SELECT user_id, 'User', 2 FROM users WHERE email = $1 AND is_active
+    SELECT user_id, 'User', is_active, 2 FROM users WHERE email = $1
   ) a
   ORDER BY prio
   LIMIT 1`;
@@ -310,31 +332,39 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const acc = (await pool.query<{ id: string; role: ResetOwner }>(FIND_RESET_ACCOUNT_SQL, [email])).rows[0];
+    const acc = (
+      await pool.query<{ id: string; role: ResetOwner; is_active: boolean }>(FIND_RESET_ACCOUNT_SQL, [email])
+    ).rows[0];
 
-    if (acc) {
-      // Jeda: kalau tautan sudah dibuat dalam 2 menit terakhir, jangan buat dan kirim lagi
-      const baruSaja = await pool.query(
-        `SELECT 1 FROM password_resets
-         WHERE ${OWNER_COLUMN[acc.role]} = $1 AND created_at > now_wib() - INTERVAL '2 minutes'
-         LIMIT 1`,
-        [acc.id]
-      );
-
-      if (baruSaja.rows.length === 0) {
-        const token = await withTx({ id: acc.id, role: acc.role, email, ip }, (c) =>
-          buatTokenReset(c, acc.role, acc.id, RESET_MENIT)
-        );
-
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-        sendResetEmail(email, `${frontendUrl}/reset-password?token=${token}`).catch((err) =>
-          console.error('Gagal mengirim email reset:', err)
-        );
-      }
+    if (!acc) {
+      res.status(404).json({ message: 'Email tidak valid' });
+      return;
+    }
+    if (!acc.is_active) {
+      res.status(403).json({ message: 'Akun tidak aktif' });
+      return;
     }
 
-    // Balasan selalu sama, terdaftar atau tidak
-    res.json({ message: 'Jika email terdaftar, tautan reset password telah dikirim' });
+    // Jeda: kalau tautan sudah dibuat dalam 2 menit terakhir, jangan buat dan kirim lagi
+    const baruSaja = await pool.query(
+      `SELECT 1 FROM password_resets
+       WHERE ${OWNER_COLUMN[acc.role]} = $1 AND created_at > now_wib() - INTERVAL '2 minutes'
+       LIMIT 1`,
+      [acc.id]
+    );
+
+    if (baruSaja.rows.length === 0) {
+      const token = await withTx({ id: acc.id, role: acc.role, email, ip }, (c) =>
+        buatTokenReset(c, acc.role, acc.id, RESET_MENIT)
+      );
+
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+      sendResetEmail(email, `${frontendUrl}/reset-password?token=${token}`).catch((err) =>
+        console.error('Gagal mengirim email reset:', err)
+      );
+    }
+
+    res.json({ message: 'Tautan reset password telah dikirim ke email Anda' });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Terjadi kesalahan server' });

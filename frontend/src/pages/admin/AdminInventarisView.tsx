@@ -170,7 +170,9 @@ export default function AdminInventarisView() {
 
     const cleanNama = form.nama_barang.trim();
     const cleanKategori = form.kategori.trim();
-    const jumlahNum = Number(form.jumlah);
+    const cleanSatuan = form.satuan.trim();
+    const jumlahStr = form.jumlah.trim();
+    const jumlahNum = Number(jumlahStr);
 
     if (cleanNama.length < 2) {
       setModalError('Nama barang minimal 2 karakter.');
@@ -180,8 +182,12 @@ export default function AdminInventarisView() {
       setModalError('Kategori barang minimal 2 karakter.');
       return;
     }
-    if (form.jumlah.trim() === '' || !Number.isFinite(jumlahNum) || jumlahNum < 0) {
-      setModalError('Jumlah harus berupa angka valid minimal 0.');
+    if (!cleanSatuan) {
+      setModalError('Satuan barang wajib diisi.');
+      return;
+    }
+    if (!jumlahStr || !/^\d+$/.test(jumlahStr) || !Number.isFinite(jumlahNum) || jumlahNum < 0 || jumlahNum > 100000) {
+      setModalError('Jumlah harus berupa angka bulat valid antara 0 sampai 100.000.');
       return;
     }
 

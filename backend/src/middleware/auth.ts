@@ -9,6 +9,7 @@ export interface AuthUser {
   id: string; // UUID
   email: string;
   role: Role;
+  isOwner: boolean;
 }
 
 // Isi token: data akun ditambah iat (waktu terbit, detik) yang dibuat otomatis oleh jsonwebtoken
@@ -28,11 +29,11 @@ declare global {
 // Toleransi 1 detik karena kolom password_changed_at dibulatkan ke detik.
 // $1 = id akun, $2 = iat token
 const ACTIVE_SQL: Record<Role, string> = {
-  SuperAdmin: `SELECT 1 FROM super_admin WHERE super_admin_id = $1 AND is_active
+  SuperAdmin: `SELECT FALSE AS is_owner FROM super_admin WHERE super_admin_id = $1 AND is_active
                AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
-  Admin: `SELECT 1 FROM admin WHERE admin_id = $1 AND is_active
+  Admin: `SELECT COALESCE(is_owner, FALSE) AS is_owner FROM admin WHERE admin_id = $1 AND is_active
           AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
-  User: `SELECT 1 FROM users WHERE user_id = $1 AND is_active
+  User: `SELECT FALSE AS is_owner FROM users WHERE user_id = $1 AND is_active
          AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
 };
 
@@ -64,19 +65,21 @@ export default async function auth(req: Request, res: Response, next: NextFuncti
     return;
   }
 
+  let isOwner = false;
   try {
     const r = await pool.query(sql, [payload.id, payload.iat]);
     if (r.rows.length === 0) {
       res.status(401).json({ message: 'Akun tidak ditemukan, nonaktif, atau sesi sudah berakhir. Silakan login ulang' });
       return;
     }
+    isOwner = Boolean(r.rows[0]?.is_owner);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Terjadi kesalahan server' });
     return;
   }
 
-  req.user = { id: payload.id, email: payload.email, role: payload.role };
+  req.user = { id: payload.id, email: payload.email, role: payload.role, isOwner };
   next();
 }
 
@@ -84,6 +87,30 @@ export default async function auth(req: Request, res: Response, next: NextFuncti
 export function requireRole(...roles: Role[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.role)) {
+      res.status(403).json({ message: 'Akses ditolak' });
+      return;
+    }
+    next();
+  };
+}
+
+// Khusus akun paten Owner (Admin dengan is_owner = TRUE)
+export function requireOwner() {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.user || req.user.role !== 'Admin' || !req.user.isOwner) {
+      res.status(403).json({ message: 'Akses khusus Owner' });
+      return;
+    }
+    next();
+  };
+}
+
+// SuperAdmin (Developer) atau Owner (Admin paten) untuk pengelolaan akun admin/staff
+export function requireAdminManager() {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const isSuperAdmin = req.user?.role === 'SuperAdmin';
+    const isOwner = req.user?.role === 'Admin' && req.user?.isOwner;
+    if (!isSuperAdmin && !isOwner) {
       res.status(403).json({ message: 'Akses ditolak' });
       return;
     }
@@ -103,7 +130,9 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
       const sql = p.role ? ACTIVE_SQL[p.role] : undefined;
       if (p.id && p.email && p.role && p.iat && sql) {
         const r = await pool.query(sql, [p.id, p.iat]);
-        if (r.rows.length > 0) req.user = { id: p.id, email: p.email, role: p.role };
+        if (r.rows.length > 0) {
+          req.user = { id: p.id, email: p.email, role: p.role, isOwner: Boolean(r.rows[0]?.is_owner) };
+        }
       }
     } catch {
       // token tidak valid atau database bermasalah: lanjut sebagai pengunjung

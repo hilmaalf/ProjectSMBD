@@ -14,22 +14,37 @@ const badge = {
 
 export default function QueueSection({ onBookingClick }) {
     const [queueList, setQueueList] = useState<any[]>([])
+    const [branches, setBranches] = useState<Array<{ id: string; nama_cabang: string }>>([])
+    const [selectedBranchId, setSelectedBranchId] = useState('')
     const [isLive, setIsLive] = useState(false)
     const [bukaHariIni, setBukaHariIni] = useState<boolean | null>(null)
     const [alasanTutup, setAlasanTutup] = useState<string | null>(null)
+
+    useEffect(() => {
+        api.get('/branches')
+            .then((res) => {
+                const list = Array.isArray(res.data?.data) ? res.data.data : []
+                setBranches(list)
+                if (list.length > 0) setSelectedBranchId((prev) => prev || list[0].id)
+            })
+            .catch(() => setBranches([]))
+    }, [])
 
     useEffect(() => {
         let isMounted = true
 
         const fetchLiveQueue = async () => {
             try {
-                const res = await api.get('/queues/live')
+                const res = await api.get('/queues/live', {
+                    params: selectedBranchId ? { branch_id: selectedBranchId } : undefined,
+                })
                 if (!isMounted) return
                 const items = Array.isArray(res.data?.data) ? res.data.data : []
                 const mapped = items.map((q) => ({
                     token: q.nomor || `Q-${q.blok}`,
                     nama: q.nama || 'Pelanggan',
                     layanan: q.treatment || 'Layanan Studio',
+                    kapster: q.nama_kapster || null,
                     status: String(q.status || 'menunggu').toLowerCase(),
                 }))
                 setQueueList(mapped)
@@ -52,7 +67,7 @@ export default function QueueSection({ onBookingClick }) {
             isMounted = false
             clearInterval(interval)
         }
-    }, [])
+    }, [selectedBranchId])
 
     const emptyCopy = getEmptyQueueCopy({
         buka: bukaHariIni,
@@ -73,9 +88,23 @@ export default function QueueSection({ onBookingClick }) {
                             DAFTAR ANTREAN HARI INI
                         </h2>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 sm:gap-2 self-start rounded-full bg-[#161e29]/90 backdrop-blur-sm border border-white/15 px-3 sm:px-3.5 lg:px-4.5 py-1 sm:py-1.5 lg:py-2 text-[11px] sm:text-xs lg:text-[13px] font-semibold tracking-wider text-white shadow-md sm:self-auto">
-                        <span className="live-dot h-2 w-2 rounded-full bg-blue-400" />
-                        <span>{isLive ? 'LIVE ANTREAN AKTIF' : 'UPDATE OTOMATIS AKTIF'}</span>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        {branches.length > 0 && (
+                            <select
+                                value={selectedBranchId}
+                                onChange={(e) => setSelectedBranchId(e.target.value)}
+                                aria-label="Pilih cabang live antrean"
+                                className="rounded-full bg-[#161e29]/90 border border-white/15 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-white shadow-md"
+                            >
+                                {branches.map((br) => (
+                                    <option key={br.id} value={br.id}>{br.nama_cabang}</option>
+                                ))}
+                            </select>
+                        )}
+                        <div className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#161e29]/90 backdrop-blur-sm border border-white/15 px-3 sm:px-3.5 lg:px-4.5 py-1 sm:py-1.5 lg:py-2 text-[11px] sm:text-xs lg:text-[13px] font-semibold tracking-wider text-white shadow-md">
+                            <span className="live-dot h-2 w-2 rounded-full bg-blue-400" />
+                            <span>{isLive ? 'LIVE ANTREAN AKTIF' : 'UPDATE OTOMATIS AKTIF'}</span>
+                        </div>
                     </div>
                 </Reveal>
 
@@ -125,7 +154,10 @@ export default function QueueSection({ onBookingClick }) {
                                                 >
                                                     <td className="px-3.5 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 lg:py-4 text-sm sm:text-base lg:text-lg font-bold tracking-wide text-white group-hover:text-blue-300 transition-colors tabular-nums">{a.token}</td>
                                                     <td className="px-3.5 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 lg:py-4 text-xs sm:text-sm lg:text-[15px] font-medium text-white">{a.nama}</td>
-                                                    <td className="px-3.5 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 lg:py-4 text-xs sm:text-sm lg:text-[15px] text-slate-300">{a.layanan}</td>
+                                                    <td className="px-3.5 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 lg:py-4 text-xs sm:text-sm lg:text-[15px] text-slate-300">
+                                                        <div>{a.layanan}</div>
+                                                        {a.kapster && <div className="text-[10px] text-[#9cb4cc]">Kapster: {a.kapster}</div>}
+                                                    </td>
                                                     <td className="px-3.5 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 lg:py-4">
                                                         <span className={`inline-block rounded px-2 sm:px-3 py-0.5 sm:py-1 text-[10px] sm:text-[11px] lg:text-xs uppercase tracking-wider shadow-sm group-hover:scale-105 transition-transform ${kelas}`}>
                                                             {label}

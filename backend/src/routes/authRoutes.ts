@@ -102,6 +102,8 @@ router.post('/register', registerLimiter, register);
  *         description: Input tidak valid
  *       401:
  *         description: Email atau password salah
+ *       404:
+ *         description: Akun belum terdaftar
  *       429:
  *         description: Akun terkunci sementara (3x gagal) atau terlalu banyak percobaan
  */
@@ -178,9 +180,13 @@ const resetLimiter = rateLimit({
  *                 example: XXXX.DUMMY.TOKEN.XXXX
  *     responses:
  *       200:
- *         description: Selalu sama, baik email terdaftar maupun tidak
+ *         description: Tautan reset password dikirim
  *       400:
- *         description: Format email tidak valid
+ *         description: Email tidak valid atau verifikasi captcha gagal
+ *       403:
+ *         description: Akun tidak aktif
+ *       404:
+ *         description: Email tidak valid
  *       429:
  *         description: Terlalu banyak percobaan
  */

@@ -16,6 +16,7 @@ export const createProductSchema = z.object({
   stok: z.coerce.number().int('Stok harus bilangan bulat').min(0, 'Stok tidak boleh negatif'),
   satuan: z.string().trim().min(1).max(30).optional().default('Pcs'),
   image_url: z.string().trim().max(500).optional().default(''),
+  is_active: z.boolean().optional(),
   tersedia: z.boolean().optional(),
 });
 

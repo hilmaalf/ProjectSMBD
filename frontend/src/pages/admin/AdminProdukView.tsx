@@ -12,6 +12,7 @@ import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { downloadCsv } from '../../lib/csv';
 import { resolveProductImage } from '../../lib/produkImage';
+import AdminSupplierResellerSection from './AdminSupplierResellerSection';
 
 type ProductCategory = 'styling' | 'care' | 'tools';
 type OrderStatus = 'pending' | 'selesai' | 'dibatalkan';
@@ -26,6 +27,7 @@ interface ProductDto {
   stok: number;
   satuan: string;
   image_url?: string;
+  is_active?: boolean;
   tersedia: boolean;
 }
 
@@ -41,6 +43,10 @@ interface ProductOrderDto {
   total_harga: number;
   status: OrderStatus;
   created_at: string;
+  confirmed_by_id?: string | null;
+  confirmed_by_name?: string;
+  confirmed_by_role?: string;
+  confirmed_at?: string | null;
 }
 
 interface OrderSummary {
@@ -62,8 +68,8 @@ const ORDER_STATUS_META: Record<
 > = {
   pending: {
     label: 'Menunggu Studio',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    dotClass: 'bg-amber-400',
+    badgeClass: 'bg-[#9cb4cc]/15 text-[#cbd9e6] border-[#9cb4cc]/35',
+    dotClass: 'bg-[#9cb4cc]',
   },
   selesai: {
     label: 'Selesai',
@@ -139,6 +145,7 @@ const formatTanggalWaktu = (iso: string) => {
 export default function AdminProdukView() {
   const { user } = useAuth();
   const canManage = String(user?.role || '').toLowerCase() === 'admin';
+  const [produkSubTab, setProdukSubTab] = useState<'katalog' | 'reseller'>('katalog');
 
   // Product catalog states
   const [products, setProducts] = useState<ProductDto[]>([]);
@@ -152,7 +159,7 @@ export default function AdminProdukView() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const categorySelectRef = useRef<HTMLSelectElement>(null);
@@ -202,7 +209,7 @@ export default function AdminProdukView() {
   const fetchProducts = useCallback(async () => {
     setLoadingProducts(true);
     try {
-      const res = await api.get<{ data: ProductDto[] }>('/products');
+      const res = await api.get<{ data: ProductDto[] }>('/products', { params: { all: 'true' } });
       setProducts(res.data?.data || []);
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Gagal memuat daftar produk', 'error');
@@ -276,15 +283,17 @@ export default function AdminProdukView() {
         Number(o.harga_satuan || 0),
         Number(o.total_harga || 0),
         o.status,
+        o.confirmed_by_name ? `${o.confirmed_by_name}${o.confirmed_by_role ? ` (${o.confirmed_by_role})` : ''}` : '-',
+        o.confirmed_at ? new Date(o.confirmed_at).toLocaleString('id-ID') : '-',
       ]);
-      csvRows.push(['TOTAL', '', '', `${exportRows.length} pesanan`, '', '', '', '', '', activeTotal, '']);
+      csvRows.push(['TOTAL', '', '', `${exportRows.length} pesanan`, '', '', '', '', '', activeTotal, '', '', '']);
 
       const dateTag = orderStartDate && orderEndDate
         ? `${orderStartDate}-sd-${orderEndDate}`
         : new Date().toISOString().slice(0, 10);
       downloadCsv(
         `pesanan-produk-${dateTag}.csv`,
-        ['No', 'Kode Order', 'Waktu', 'Customer', 'No. WhatsApp', 'Produk', 'Kategori', 'Qty', 'Harga Satuan (Rp)', 'Total Harga (Rp)', 'Status'],
+        ['No', 'Kode Order', 'Waktu', 'Customer', 'No. WhatsApp', 'Produk', 'Kategori', 'Qty', 'Harga Satuan (Rp)', 'Total Harga (Rp)', 'Status', 'Dikonfirmasi Oleh', 'Waktu Konfirmasi'],
         csvRows
       );
     } catch (err: any) {
@@ -444,16 +453,21 @@ export default function AdminProdukView() {
     }
   };
 
-  const handleDeleteProduct = async (item: ProductDto) => {
-    setDeletingId(item.id);
+  const handleToggleProductActive = async (item: ProductDto) => {
+    const currentlyActive = item.is_active !== false;
+    setTogglingId(item.id);
     try {
-      await api.delete(`/products/${item.id}`);
-      showToast(`Produk "${item.nama_barang}" berhasil dihapus.`);
+      await api.patch(`/products/${item.id}`, { is_active: !currentlyActive });
+      showToast(
+        !currentlyActive
+          ? `Produk "${item.nama_barang}" diaktifkan kembali.`
+          : `Produk "${item.nama_barang}" dinonaktifkan dari katalog.`
+      );
       await fetchProducts();
     } catch (err: any) {
-      showToast(err?.response?.data?.message || 'Gagal menghapus produk.', 'error');
+      showToast(err?.response?.data?.message || 'Gagal mengubah status produk.', 'error');
     } finally {
-      setDeletingId(null);
+      setTogglingId(null);
     }
   };
 
@@ -526,29 +540,55 @@ export default function AdminProdukView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-widest text-slate-600">
-            MASTER PRODUK
+            MASTER PRODUK &amp; KEMITRAAN
           </span>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-neutral-900 font-headline">
-            KATALOG &amp; PESANAN PRODUK
+            PRODUK &amp; RESELLER
           </h1>
         </div>
 
-        {canManage ? (
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="px-4 py-2.5 rounded-xl bg-neutral-900 text-white text-xs font-headline font-black uppercase tracking-wider shadow-lg cursor-pointer hover:bg-neutral-800 hover:shadow-[0_10px_25px_rgba(0,0,0,0.35)] hover:scale-[1.02] active:scale-95 transition-all duration-200 flex items-center gap-1.5 self-start sm:self-auto"
-          >
-            <span className="material-symbols-outlined text-[16px]">add</span>
-            <span>Tambah Produk</span>
-          </button>
-        ) : (
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#18212c]/90 border border-white/15 text-[#9cb4cc] text-[11px] font-headline font-bold uppercase tracking-wider self-start sm:self-auto shadow-md">
-            <span className="material-symbols-outlined text-[16px]">visibility</span>
-            <span>Mode Read-Only</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl bg-[#18212c] border border-white/15 p-1 shadow-sm">
+            {[
+              { id: 'katalog', label: 'Katalog & Pesanan' },
+              { id: 'reseller', label: 'Reseller & Mitra' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setProdukSubTab(t.id as any)}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-headline font-bold uppercase tracking-wider cursor-pointer transition-all ${
+                  produkSubTab === t.id ? 'bg-white text-neutral-900' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-        )}
+
+          {produkSubTab === 'katalog' && canManage && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="px-4 py-2.5 rounded-xl bg-neutral-900 text-white text-xs font-headline font-black uppercase tracking-wider shadow-lg cursor-pointer hover:bg-neutral-800 hover:shadow-[0_10px_25px_rgba(0,0,0,0.35)] hover:scale-[1.02] active:scale-95 transition-all duration-200 flex items-center gap-1.5 self-start sm:self-auto"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span>Tambah Produk</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {produkSubTab !== 'katalog' && (
+        <AdminSupplierResellerSection
+          mode="reseller"
+          products={products}
+          onStockChanged={fetchProducts}
+        />
+      )}
+
+      {produkSubTab === 'katalog' && (
+      <>
 
       {/* SECTION 1: DAFTAR PRODUK */}
       <div className="relative rounded-2xl p-6 sm:p-7 shadow-2xl overflow-hidden metallic-glass bg-[#1c2432]/95 border border-white/20 transition-all duration-300 hover:border-[#a7c9f8]/40">
@@ -647,8 +687,15 @@ export default function AdminProdukView() {
                             </div>
                           )}
                           <div>
-                            <div className="font-headline font-bold text-sm text-white group-hover/row:text-[#a7c9f8] transition-colors">
-                              {p.nama_barang}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-headline font-bold text-sm text-white group-hover/row:text-[#a7c9f8] transition-colors">
+                                {p.nama_barang}
+                              </span>
+                              {p.is_active === false && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-700/80 border border-white/15 text-[9px] font-headline font-black uppercase text-slate-300">
+                                  NONAKTIF
+                                </span>
+                              )}
                             </div>
                             <span className="text-[11px] text-slate-400">
                               {CATEGORY_LABELS[p.kategori] || p.kategori}
@@ -671,29 +718,40 @@ export default function AdminProdukView() {
                           Rp {p.harga_jual.toLocaleString('id-ID')}
                         </span>
                       </td>
-                      {canManage && (
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-2 justify-end">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(p)}
-                              className="p-1.5 rounded-lg bg-white/10 hover:bg-white text-slate-300 hover:text-neutral-900 transition-all duration-200 cursor-pointer shadow-sm hover:scale-110 active:scale-90"
-                              title="Edit Produk"
-                            >
-                              <span className="material-symbols-outlined text-[16px]">edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingId === p.id}
-                              onClick={() => handleDeleteProduct(p)}
-                              className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-all duration-200 cursor-pointer border border-white/5 hover:border-rose-500/30 hover:scale-110 active:scale-90 disabled:opacity-50"
-                              title="Hapus Produk"
-                            >
-                              <span className="material-symbols-outlined text-[16px]">delete</span>
-                            </button>
-                          </div>
-                        </td>
-                      )}
+                      {canManage && (() => {
+                        const isActive = p.is_active !== false;
+                        return (
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(p)}
+                                title="Edit Produk"
+                                aria-label={`Edit ${p.nama_barang}`}
+                                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-slate-200 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                              >
+                                <span className="material-symbols-outlined text-[17px]">edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={togglingId === p.id}
+                                onClick={() => handleToggleProductActive(p)}
+                                title={isActive ? 'Nonaktifkan Produk' : 'Aktifkan Produk'}
+                                aria-label={`${isActive ? 'Nonaktifkan' : 'Aktifkan'} ${p.nama_barang}`}
+                                className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  isActive
+                                    ? 'bg-white/10 hover:bg-[#9e3546]/35 border-white/10 hover:border-[#c97885]/40 text-slate-300 hover:text-[#f0c4cb]'
+                                    : 'bg-white/10 hover:bg-emerald-500/25 border-white/10 hover:border-emerald-400/40 text-slate-300 hover:text-emerald-200'
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-[17px]">
+                                  {isActive ? 'block' : 'check_circle'}
+                                </span>
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      })()}
                     </tr>
                   );
                 })
@@ -755,10 +813,10 @@ export default function AdminProdukView() {
             </span>
           </div>
           <div className="rounded-xl bg-[#131922] border border-white/10 p-3.5">
-            <span className="block text-[10px] font-headline uppercase tracking-wider text-amber-300/90 font-bold">
+            <span className="block text-[10px] font-headline uppercase tracking-wider text-[#9cb4cc] font-bold">
               Menunggu Studio
             </span>
-            <span className="text-xl font-headline font-black text-amber-300 tabular-nums mt-1 block">
+            <span className="text-xl font-headline font-black text-[#b8cce0] tabular-nums mt-1 block">
               {orderSummary.pendingCount}
             </span>
           </div>
@@ -877,7 +935,7 @@ export default function AdminProdukView() {
                 <th className="py-3 px-4 font-bold text-center">QTY</th>
                 <th className="py-3 px-4 font-bold text-right">TOTAL HARGA</th>
                 <th className="py-3 px-4 font-bold text-center">STATUS</th>
-                {canManage && <th className="py-3 px-4 font-bold text-right">AKSI</th>}
+                {canManage && <th className="py-3 px-4 font-bold text-right">KONFIRMASI / AKSI</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -964,9 +1022,18 @@ export default function AdminProdukView() {
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-500 font-headline uppercase">
-                              Final
-                            </span>
+                            <div className="text-right space-y-0.5">
+                              <div className="text-[11px] font-headline font-bold text-[#9cb4cc]">
+                                {order.confirmed_by_name
+                                  ? `${order.confirmed_by_name}${order.confirmed_by_role ? ` (${order.confirmed_by_role})` : ''}`
+                                  : 'Final'}
+                              </div>
+                              {order.confirmed_at && (
+                                <div className="text-[10px] text-slate-400 tabular-nums">
+                                  {formatTanggalWaktu(order.confirmed_at)}
+                                </div>
+                              )}
+                            </div>
                           )}
                         </td>
                       )}
@@ -1260,6 +1327,8 @@ export default function AdminProdukView() {
             </form>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

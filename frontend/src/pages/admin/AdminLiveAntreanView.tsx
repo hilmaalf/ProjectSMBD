@@ -13,22 +13,29 @@ function addDaysYyyyMmDd(dateStr: string, offsetDays: number): string {
 
 export default function AdminLiveAntreanView() {
   const { user } = useAuth();
-  const isSuperAdmin = String(user?.role || '').toLowerCase() === 'superadmin';
+  const canOperate = String(user?.role || '').toLowerCase() === 'admin';
   const days = useMemo(() => getNext7DaysWIB(), []);
   const todayStr = days[0].id;
   const maxWalkInDate = useMemo(() => addDaysYyyyMmDd(todayStr, 7), [todayStr]);
   const [selectedDate, setSelectedDate] = useState(days[0].id);
+  const [branches, setBranches] = useState<Array<{ id: string; nama_cabang: string; kota: string }>>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(String((user as any)?.branch_id || ''));
+  const [barbers, setBarbers] = useState<Array<{ id: string; branch_id: string; nama_kapster: string }>>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('semua');
   const [queues, setQueues] = useState<any[]>([]);
   const [unfinished, setUnfinished] = useState<any[]>([]);
   const [treatments, setTreatments] = useState<any[]>([]);
   const [slots, setSlots] = useState<any[]>([]);
-  const [meta, setMeta] = useState<{ tanggal?: string; hari?: string; buka?: boolean; alasan_tutup?: string | null }>({});
+  const [meta, setMeta] = useState<{ tanggal?: string; hari?: string; buka?: boolean; alasan_tutup?: string | null; nama_cabang?: string | null }>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [detailQueue, setDetailQueue] = useState<any | null>(null);
+  const [confirmUnfinished, setConfirmUnfinished] = useState<any | null>(null);
+  const [confirmSubmitting, setConfirmSubmitting] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
+  const [copiedWa, setCopiedWa] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isToday = selectedDate === todayStr;
@@ -53,6 +60,8 @@ export default function AdminLiveAntreanView() {
   const [showManualModal, setShowManualModal] = useState(false);
   const [manualForm, setManualForm] = useState({
     tanggal: days[0].id,
+    branch_id: '',
+    barber_id: '',
     blok: '',
     treatment_id: '',
     nama: '',
@@ -73,10 +82,31 @@ export default function AdminLiveAntreanView() {
     [todayStr, maxWalkInDate]
   );
 
+  useEffect(() => {
+    Promise.all([
+      api.get('/branches').catch(() => ({ data: { data: [] } })),
+      api.get('/barbers').catch(() => ({ data: { data: [] } })),
+    ]).then(([brRes, barRes]) => {
+      const brList = Array.isArray(brRes.data?.data) ? brRes.data.data : [];
+      const barList = Array.isArray(barRes.data?.data) ? barRes.data.data : [];
+      setBranches(brList);
+      setBarbers(barList);
+      if (brList.length > 0) {
+        setSelectedBranchId((prev) => prev || brList[0].id);
+        setManualForm((f) => (f.branch_id ? f : { ...f, branch_id: brList[0].id }));
+      }
+    });
+  }, []);
+
   const fetchAll = useCallback(async () => {
     try {
       const [liveRes, unfinishedRes, treatRes] = await Promise.all([
-        api.get('/queues/live', { params: { tanggal: selectedDate } }),
+        api.get('/queues/live', {
+          params: {
+            tanggal: selectedDate,
+            ...(selectedBranchId ? { branch_id: selectedBranchId } : {}),
+          },
+        }),
         api.get('/queues/unfinished').catch(() => ({ data: { data: [] } })),
         api.get('/treatments').catch(() => ({ data: { data: [] } })),
       ]);
@@ -86,6 +116,7 @@ export default function AdminLiveAntreanView() {
         hari: liveRes.data?.hari,
         buka: liveRes.data?.buka,
         alasan_tutup: liveRes.data?.alasan_tutup,
+        nama_cabang: liveRes.data?.nama_cabang,
       });
       setQueues(Array.isArray(liveRes.data?.data) ? liveRes.data.data : []);
       setUnfinished(Array.isArray(unfinishedRes.data?.data) ? unfinishedRes.data.data : []);
@@ -99,7 +130,7 @@ export default function AdminLiveAntreanView() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, selectedBranchId]);
 
   useEffect(() => {
     setLoading(true);
@@ -108,7 +139,7 @@ export default function AdminLiveAntreanView() {
     return () => clearInterval(timer);
   }, [fetchAll]);
 
-  // Load slots saat modal manual dibuka atau tanggal berubah
+  // Load slots saat modal manual dibuka atau tanggal/cabang berubah
   useEffect(() => {
     if (!showManualModal) return;
     const dateErr = validateWalkInDate(manualForm.tanggal);
@@ -118,7 +149,13 @@ export default function AdminLiveAntreanView() {
       setManualForm((f) => (f.blok ? { ...f, blok: '' } : f));
       return;
     }
-    api.get('/queues/slots', { params: { tanggal: manualForm.tanggal } })
+    const targetBranch = manualForm.branch_id || selectedBranchId;
+    api.get('/queues/slots', {
+      params: {
+        tanggal: manualForm.tanggal,
+        ...(targetBranch ? { branch_id: targetBranch } : {}),
+      },
+    })
       .then((res) => {
         const list = Array.isArray(res.data?.data) ? res.data.data : [];
         setSlots(list);
@@ -130,7 +167,7 @@ export default function AdminLiveAntreanView() {
         setSlots([]);
         setManualDateClosedReason('');
       });
-  }, [showManualModal, manualForm.tanggal, validateWalkInDate]);
+  }, [showManualModal, manualForm.tanggal, manualForm.branch_id, selectedBranchId, validateWalkInDate]);
 
   const handleAction = async (id: string, aksi: 'panggil' | 'konfirmasi' | 'selesai' | 'skip') => {
     setError('');
@@ -163,6 +200,52 @@ export default function AdminLiveAntreanView() {
       await fetchAll();
     } finally {
       setBusyId('');
+    }
+  };
+
+  const openUnfinishedConfirm = (item: any) => {
+    setConfirmError('');
+    setCopiedWa(false);
+    setConfirmUnfinished(item);
+  };
+
+  const handleCopyWa = async (phone?: string | null) => {
+    const text = String(phone || '').trim();
+    if (!text) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      setCopiedWa(true);
+      setTimeout(() => setCopiedWa(false), 2000);
+    } catch {
+      setConfirmError('Gagal menyalin nomor WhatsApp.');
+    }
+  };
+
+  const handleConfirmUnfinished = async () => {
+    if (!confirmUnfinished || confirmSubmitting) return;
+    setConfirmError('');
+    setConfirmSubmitting(true);
+    try {
+      const st = String(confirmUnfinished.status || '').toLowerCase();
+      const aksi = st === 'dilayani' ? 'selesai' : 'batal';
+      await api.patch(`/queues/${confirmUnfinished.id}/status`, { aksi });
+      await fetchAll();
+      setConfirmUnfinished(null);
+    } catch (err: any) {
+      setConfirmError(err.response?.data?.message || 'Gagal mengonfirmasi antrean tanggal lalu.');
+    } finally {
+      setConfirmSubmitting(false);
     }
   };
 
@@ -210,6 +293,8 @@ export default function AdminLiveAntreanView() {
         tanggal: manualForm.tanggal,
         blok: Number(manualForm.blok),
         treatment_id: manualForm.treatment_id,
+        ...(manualForm.branch_id || selectedBranchId ? { branch_id: manualForm.branch_id || selectedBranchId } : {}),
+        ...(manualForm.barber_id ? { barber_id: manualForm.barber_id } : {}),
         nama: manualForm.nama.trim(),
         no_whatsapp: rawWa,
       });
@@ -381,6 +466,20 @@ export default function AdminLiveAntreanView() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {branches.length > 0 && (
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              aria-label="Pilih cabang antrean"
+              className="h-10 px-3 rounded-xl bg-[#1c2432] border border-white/15 text-white text-xs font-semibold"
+            >
+              {branches.map((br) => (
+                <option key={br.id} value={br.id}>
+                  {br.nama_cabang}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -400,12 +499,17 @@ export default function AdminLiveAntreanView() {
           >
             Refresh
           </button>
-          {!isSuperAdmin && (
+          {canOperate && (
             <button
               type="button"
               onClick={() => {
                 setManualError('');
-                setManualForm((f) => ({ ...f, tanggal: selectedDate }));
+                setManualForm((f) => ({
+                  ...f,
+                  tanggal: selectedDate,
+                  branch_id: selectedBranchId || branches[0]?.id || '',
+                  barber_id: '',
+                }));
                 setShowManualModal(true);
               }}
               className="h-10 px-4 rounded-xl bg-neutral-900 text-white text-xs font-headline font-black uppercase tracking-wider shadow-lg cursor-pointer hover:bg-neutral-800 hover:shadow-[0_10px_25px_rgba(0,0,0,0.35)] hover:scale-[1.02] active:scale-95 transition-all duration-200 inline-flex items-center justify-center gap-1.5"
@@ -541,7 +645,7 @@ export default function AdminLiveAntreanView() {
               </div>
             </div>
 
-            {activeServing && (
+            {canOperate && activeServing && (
               <button
                 type="button"
                 disabled={busyId === activeServing.id || !isToday}
@@ -647,6 +751,9 @@ export default function AdminLiveAntreanView() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="font-bold text-white leading-snug">{q.nama}</div>
+                        {q.nama_kapster && (
+                          <div className="text-[11px] text-[#9cb4cc]">Kapster: {q.nama_kapster}</div>
+                        )}
                       </td>
                       <td className="px-4 py-4 text-slate-200 leading-snug">{q.treatment}</td>
                       <td className="px-4 py-4 whitespace-nowrap">
@@ -679,7 +786,7 @@ export default function AdminLiveAntreanView() {
                             <span>Detail Antrean</span>
                           </button>
 
-                          {isServing && (
+                          {canOperate && isServing && (
                             <button
                               type="button"
                               disabled={isBusy || !isToday}
@@ -692,7 +799,7 @@ export default function AdminLiveAntreanView() {
                             </button>
                           )}
 
-                          {isWaiting && !activeServing && (
+                          {canOperate && isWaiting && !activeServing && (
                             <button
                               type="button"
                               disabled={isBusy || !isToday}
@@ -705,7 +812,7 @@ export default function AdminLiveAntreanView() {
                             </button>
                           )}
 
-                          {isWaiting && (
+                          {canOperate && isWaiting && (
                             <button
                               type="button"
                               disabled={isBusy || !isToday}
@@ -730,9 +837,9 @@ export default function AdminLiveAntreanView() {
 
       {/* Antrean Tanggal Lalu yang Belum Selesai */}
       {unfinished.length > 0 && (
-        <div className="metallic-glass rounded-2xl overflow-hidden bg-[#1c2432]/95 border border-amber-500/30 shadow-xl">
+        <div className="metallic-glass rounded-2xl overflow-hidden bg-[#1c2432]/95 border border-[#9cb4cc]/35 shadow-xl">
           <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
-            <h3 className="font-headline font-bold text-xs text-amber-300 uppercase tracking-wider">
+            <h3 className="font-headline font-bold text-xs text-[#cbd9e6] uppercase tracking-wider">
               Antrean Tanggal Lalu yang Belum Diselesaikan ({unfinished.length})
             </h3>
           </div>
@@ -743,17 +850,29 @@ export default function AdminLiveAntreanView() {
                   <span className="font-bold text-white mr-2">{u.nomor}</span>
                   <span>{u.nama} — {u.treatment} ({u.tanggal}) [{u.status}]</span>
                 </div>
-                <div className="space-x-2 shrink-0">
-                  {String(u.status).toLowerCase() === 'dilayani' && (
-                    <button
-                      type="button"
-                      onClick={() => handleAction(u.id, 'selesai')}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white font-bold cursor-pointer"
-                    >
-                      Selesai
-                    </button>
-                  )}
-                </div>
+                {canOperate && (
+                  <div className="space-x-2 shrink-0">
+                    {String(u.status).toLowerCase() === 'dilayani' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAction(u.id, 'selesai')}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white font-bold cursor-pointer"
+                      >
+                        Selesai
+                      </button>
+                    )}
+                    {['menunggu', 'dipanggil'].includes(String(u.status).toLowerCase()) && (
+                      <button
+                        type="button"
+                        onClick={() => openUnfinishedConfirm(u)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#9cb4cc] hover:bg-[#b0c6dc] text-[#111822] font-headline font-black text-[11px] uppercase tracking-wider shadow-sm transition-all cursor-pointer hover:scale-[1.03] active:scale-95"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
+                        <span>Konfirmasi</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -797,6 +916,39 @@ export default function AdminLiveAntreanView() {
                   placeholder="08xxxxxxxxxx"
                   className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/15 text-white"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase text-slate-300 mb-1">Cabang</label>
+                  <select
+                    value={manualForm.branch_id}
+                    onChange={(e) => setManualForm({ ...manualForm, branch_id: e.target.value, barber_id: '' })}
+                    className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/15 text-white"
+                  >
+                    {branches.map((br) => (
+                      <option key={br.id} value={br.id}>
+                        {br.nama_cabang}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-slate-300 mb-1">Kapster</label>
+                  <select
+                    value={manualForm.barber_id}
+                    onChange={(e) => setManualForm({ ...manualForm, barber_id: e.target.value })}
+                    className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/15 text-white"
+                  >
+                    <option value="">Siapa Saja (Acak)</option>
+                    {barbers
+                      .filter((b) => !manualForm.branch_id || b.branch_id === manualForm.branch_id)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.nama_kapster}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block font-bold uppercase text-slate-300 mb-1">Layanan</label>
@@ -1045,6 +1197,117 @@ export default function AdminLiveAntreanView() {
                 <span>{downloading ? 'MENGUNDUH...' : 'DOWNLOAD CSV'}</span>
               </button>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Konfirmasi Antrean Tanggal Lalu */}
+      {confirmUnfinished && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={() => {
+            if (!confirmSubmitting) setConfirmUnfinished(null);
+          }}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl bg-[#1c2432]/98 border border-white/20 p-5 sm:p-6 text-white shadow-2xl space-y-4"
+            style={{
+              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-headline font-black text-sm sm:text-base uppercase tracking-wider text-white">
+                  KONFIRMASI ANTREAN TERTINGGAL
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Hubungi pelanggan melalui WhatsApp lalu konfirmasi antrean ini.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={confirmSubmitting}
+                onClick={() => setConfirmUnfinished(null)}
+                aria-label="Tutup Pop-up Konfirmasi"
+                className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+
+            {confirmError && (
+              <div className="p-3 rounded-lg bg-[#28151a]/95 border border-[#c97885]/40 text-[#f0c4cb] text-xs">
+                {confirmError}
+              </div>
+            )}
+
+            <div className="rounded-xl bg-[#141b25] border border-white/10 px-4 py-1 divide-y divide-white/5 text-xs">
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">NO. TIKET</span>
+                <span className="font-headline font-black text-white">{confirmUnfinished.nomor}</span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">PELANGGAN</span>
+                <span className="font-bold text-white text-right">{confirmUnfinished.nama}</span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">TANGGAL</span>
+                <span className="font-semibold text-slate-200 tabular-nums text-right">
+                  {confirmUnfinished.tanggal}
+                  {confirmUnfinished.jam_mulai ? ` (${confirmUnfinished.jam_mulai}–${confirmUnfinished.jam_selesai} WIB)` : ''}
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">LAYANAN</span>
+                <span className="font-semibold text-slate-200 text-right">{confirmUnfinished.treatment}</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#101620] border border-amber-400/30 p-3.5 space-y-2">
+              <span className="block text-[10px] font-headline font-bold uppercase tracking-wider text-amber-300">
+                NOMOR WHATSAPP PELANGGAN
+              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-headline font-black text-base text-white tabular-nums tracking-wide select-all">
+                  {confirmUnfinished.no_whatsapp || '-'}
+                </span>
+                <button
+                  type="button"
+                  disabled={!confirmUnfinished.no_whatsapp}
+                  onClick={() => handleCopyWa(confirmUnfinished.no_whatsapp)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-headline font-bold uppercase tracking-wider transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
+                    copiedWa
+                      ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                      : 'bg-white/10 hover:bg-white/20 border border-white/15 text-white'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[15px]">
+                    {copiedWa ? 'check' : 'content_copy'}
+                  </span>
+                  <span>{copiedWa ? 'Tersalin' : 'Copy WA'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={confirmSubmitting}
+                onClick={() => setConfirmUnfinished(null)}
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-headline font-bold uppercase tracking-wider text-slate-200 cursor-pointer transition-all disabled:opacity-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={confirmSubmitting}
+                onClick={handleConfirmUnfinished}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-neutral-900 text-xs font-headline font-black uppercase tracking-wider cursor-pointer shadow-md transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                <span>{confirmSubmitting ? 'MEMPROSES...' : 'Konfirmasi'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -47,17 +47,29 @@ export default function AdminRekapOmsetView() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [transactions, setTransactions] = useState<RecapItem[]>([]);
+  const [branches, setBranches] = useState<Array<{ id: string; nama_cabang: string }>>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState('');
   const [jamBuka, setJamBuka] = useState('08:00');
   const [jamTutup, setJamTutup] = useState('12:30');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.get('/branches', { params: { all: 'true' } })
+      .then((res) => setBranches(Array.isArray(res.data?.data) ? res.data.data : []))
+      .catch(() => setBranches([]));
+  }, []);
 
   const fetchRekap = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await api.get('/queues/recap', {
-        params: { tanggal, days: String(period) },
+        params: {
+          tanggal,
+          days: String(period),
+          ...(selectedBranchId ? { branch_id: selectedBranchId } : {}),
+        },
       });
       setTransactions(Array.isArray(res.data?.data) ? res.data.data : []);
       if (res.data?.jam_buka) setJamBuka(res.data.jam_buka);
@@ -68,7 +80,7 @@ export default function AdminRekapOmsetView() {
     } finally {
       setLoading(false);
     }
-  }, [tanggal, period]);
+  }, [tanggal, period, selectedBranchId]);
 
   useEffect(() => {
     fetchRekap();
@@ -217,6 +229,19 @@ export default function AdminRekapOmsetView() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <select
+            value={selectedBranchId}
+            onChange={(e) => setSelectedBranchId(e.target.value)}
+            aria-label="Filter cabang rekap omset"
+            className="h-10 px-3 rounded-xl bg-[#1c2432] border border-white/15 text-white text-xs font-semibold"
+          >
+            <option value="">Semua Cabang</option>
+            {branches.map((br) => (
+              <option key={br.id} value={br.id}>
+                {br.nama_cabang}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             onClick={handleDownloadCsv}

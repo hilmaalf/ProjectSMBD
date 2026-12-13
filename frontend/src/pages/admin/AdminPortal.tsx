@@ -2,10 +2,14 @@ import { useState, useEffect, useCallback } from 'react';
 import AdminLiveAntreanView from './AdminLiveAntreanView';
 import AdminLayananProdukView from './AdminLayananProdukView';
 import AdminProdukView from './AdminProdukView';
+import AdminSupplierView from './AdminSupplierView';
 import AdminInventarisView from './AdminInventarisView';
 import AdminRekapOmsetView from './AdminRekapOmsetView';
 import AdminJadwalLiburView from './AdminJadwalLiburView';
 import AdminKelolaView from './AdminKelolaView';
+import AdminCabangView from './AdminCabangView';
+import AdminKapsterView from './AdminKapsterView';
+import AdminReviewsView from './AdminReviewsView';
 import api from '../../services/api';
 import { tanggalHariIni } from '../../lib/jam';
 import { useAuth } from '../../context/AuthContext';
@@ -20,9 +24,12 @@ interface NavItem {
 const BASE_NAV_ITEMS: NavItem[] = [
   { id: 'live-antrean', label: 'Live Antrean', icon: 'view_kanban' },
   { id: 'layanan-produk', label: 'Katalog Layanan', icon: 'content_cut' },
-  { id: 'produk', label: 'Katalog Produk', icon: 'shopping_bag' },
+  { id: 'produk', label: 'Produk & Reseller', icon: 'shopping_bag' },
   { id: 'inventaris', label: 'Inventaris & Stok', icon: 'inventory_2' },
+  { id: 'supplier', label: 'Supplier', icon: 'local_shipping' },
+  { id: 'kapster', label: 'Kapster', icon: 'face' },
   { id: 'rekap-omset', label: 'Rekap & Omset', icon: 'payments' },
+  { id: 'ulasan', label: 'Ulasan & Rating', icon: 'star' },
   { id: 'jadwal-libur', label: 'Jadwal & Libur', icon: 'event_busy' },
 ];
 
@@ -40,12 +47,21 @@ export default function AdminPortal({
   onLogout,
 }: AdminPortalProps) {
   const { user } = useAuth();
-  const isSuperAdmin = String(user?.role || '').toLowerCase() === 'superadmin';
+  const role = String(user?.role || '').toLowerCase();
+  const isSuperAdmin = role === 'superadmin';
+  const isOwner = role === 'admin' && Boolean(user?.isOwner);
 
   const navItems: NavItem[] = isSuperAdmin
     ? [
         ...BASE_NAV_ITEMS,
-        { id: 'kelola-admin', label: 'Kelola Admin', icon: 'manage_accounts', badge: 'SUPER' },
+        { id: 'cabang', label: 'Cabang', icon: 'store' },
+        { id: 'kelola-admin', label: 'Kelola Admin', icon: 'manage_accounts', badge: 'DEV' },
+      ]
+    : isOwner
+    ? [
+        ...BASE_NAV_ITEMS,
+        { id: 'cabang', label: 'Kelola Cabang', icon: 'store', badge: 'OWNER' },
+        { id: 'kelola-admin', label: 'Kelola Staff', icon: 'manage_accounts', badge: 'OWNER' },
       ]
     : BASE_NAV_ITEMS;
 
@@ -179,13 +195,17 @@ export default function AdminPortal({
 
               <div className={`flex flex-col ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                 <span className="font-headline font-black text-xs uppercase tracking-wider text-white group-hover:text-[#a7c9f8] transition-colors leading-tight">
-                  {isSuperAdmin ? 'SUPERADMIN DASHBOARD' : 'ADMIN DASHBOARD'}
+                  {isSuperAdmin ? 'SUPERADMIN' : isOwner ? 'OWNER DASHBOARD' : 'STAFF DASHBOARD'}
                 </span>
-                {isSuperAdmin && (
-                  <span className="text-[9px] font-headline font-black uppercase tracking-widest text-amber-300">
-                    MASTER CONTROL
+                {isSuperAdmin ? (
+                  <span className="text-[9px] font-headline font-black uppercase tracking-widest text-[#9cb4cc]">
+                    DEVELOPER (VIEW-ONLY)
                   </span>
-                )}
+                ) : isOwner ? (
+                  <span className="text-[9px] font-headline font-black uppercase tracking-widest text-amber-300">
+                    AKUN PATEN OWNER
+                  </span>
+                ) : null}
               </div>
             </button>
 
@@ -201,10 +221,10 @@ export default function AdminPortal({
           {/* Status Bar with Interactive Glass Glow & Tactile Scale */}
           <div className={`px-5 py-4 transition-[padding] duration-300 ${sidebarCollapsed ? 'lg:px-2.5 lg:py-3.5' : ''}`}>
             <div
-              onClick={sidebarCollapsed && !isSuperAdmin ? toggleShopStatus : undefined}
+              onClick={sidebarCollapsed && isOwner ? toggleShopStatus : undefined}
               title={
                 sidebarCollapsed
-                  ? `STATUS: ${shopOpen === null ? '...' : shopOpen ? 'BUKA' : 'TUTUP'}${isSuperAdmin ? '' : ' (klik untuk ubah)'}`
+                  ? `STATUS: ${shopOpen === null ? '...' : shopOpen ? 'BUKA' : 'TUTUP'}${isOwner ? ' (klik untuk ubah)' : ''}`
                   : undefined
               }
               className={`group/status flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#131922]/90 border border-white/10 shadow-inner transition-all duration-300 ease-out hover:scale-[1.02] hover:-translate-y-0.5 hover:border-[#a7c9f8]/40 hover:bg-[#18212d] hover:shadow-[0_10px_25px_rgba(0,0,0,0.35),0_0_15px_rgba(167,201,248,0.15)] ${
@@ -235,7 +255,7 @@ export default function AdminPortal({
                   )}
                 </div>
               </div>
-              {!isSuperAdmin && (
+              {isOwner && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -363,7 +383,11 @@ export default function AdminPortal({
                 <span className="material-symbols-outlined text-[20px]">menu</span>
               </button>
               <span className="font-headline font-black text-xs sm:text-sm tracking-wider uppercase text-white">
-                {isSuperAdmin ? 'STUDIO CUKUR - SUPERADMIN CONSOLE' : 'STUDIO CUKUR - ADMIN CONSOLE'}
+                {isSuperAdmin
+                  ? 'STUDIO CUKUR - SUPERADMIN CONSOLE'
+                  : isOwner
+                  ? 'STUDIO CUKUR - OWNER CONSOLE'
+                  : 'STUDIO CUKUR - STAFF CONSOLE'}
               </span>
             </div>
 
@@ -371,30 +395,34 @@ export default function AdminPortal({
               <div className="group/user flex items-center gap-3 p-1.5 rounded-2xl hover:bg-white/5 transition-all duration-200 cursor-default">
                 <div
                   className={`w-9 h-9 rounded-xl border flex items-center justify-center text-white shadow-sm transition-all duration-300 ease-out group-hover/user:scale-110 ${
-                    isSuperAdmin
+                    isOwner
                       ? 'bg-amber-500/20 border-amber-400/40 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
                       : 'bg-[#232d3b] border-white/15'
                   }`}
                 >
                   <span
                     className={`material-symbols-outlined text-[18px] ${
-                      isSuperAdmin ? 'text-amber-300' : 'text-[#9cb4cc]'
+                      isOwner ? 'text-amber-300' : 'text-[#9cb4cc]'
                     }`}
                   >
-                    {isSuperAdmin ? 'shield_person' : 'person'}
+                    {isSuperAdmin || isOwner ? 'shield_person' : 'person'}
                   </span>
                 </div>
                 <div className="hidden sm:flex flex-col text-left leading-tight">
                   <span className="font-headline text-xs font-bold text-white">
-                    {user?.fullName || user?.full_name || (isSuperAdmin ? 'Super Admin' : 'Mas Fahmi')}
+                    {user?.fullName || user?.full_name || (isSuperAdmin ? 'SuperAdmin' : isOwner ? 'Owner' : 'Staff')}
                   </span>
                   {isSuperAdmin ? (
-                    <span className="font-headline text-[9px] uppercase tracking-wider text-amber-300 font-black">
+                    <span className="font-headline text-[9px] uppercase tracking-wider text-[#9cb4cc] font-black">
                       SUPERADMIN
+                    </span>
+                  ) : isOwner ? (
+                    <span className="font-headline text-[9px] uppercase tracking-wider text-amber-300 font-black">
+                      OWNER
                     </span>
                   ) : (
                     <span className="font-headline text-[10px] uppercase tracking-wider text-[#9cb4cc] font-bold">
-                      ADMIN
+                      STAFF
                     </span>
                   )}
                 </div>
@@ -410,9 +438,13 @@ export default function AdminPortal({
             {activeTab === 'layanan-produk' && <AdminLayananProdukView />}
             {activeTab === 'produk' && <AdminProdukView />}
             {activeTab === 'inventaris' && <AdminInventarisView />}
+            {activeTab === 'supplier' && <AdminSupplierView />}
+            {activeTab === 'kapster' && <AdminKapsterView />}
             {activeTab === 'rekap-omset' && <AdminRekapOmsetView />}
+            {activeTab === 'ulasan' && <AdminReviewsView />}
             {activeTab === 'jadwal-libur' && <AdminJadwalLiburView />}
-            {activeTab === 'kelola-admin' && isSuperAdmin && <AdminKelolaView />}
+            {activeTab === 'cabang' && (isOwner || isSuperAdmin) && <AdminCabangView />}
+            {activeTab === 'kelola-admin' && (isSuperAdmin || isOwner) && <AdminKelolaView />}
           </div>
         </main>
       </div>

@@ -15,7 +15,8 @@ export default function Navbar({ onLoginClick, onLogout }) {
     const role = String(activeUser?.role || '').toLowerCase();
     const isSuperAdmin = role === 'superadmin';
     const isAdmin = role === 'admin' || isSuperAdmin;
-    const roleLabel = isSuperAdmin ? '(SuperAdmin)' : isAdmin ? '(Admin)' : '';
+    const isOwner = role === 'admin' && Boolean(activeUser?.isOwner);
+    const roleLabel = isSuperAdmin ? '(SuperAdmin)' : isOwner ? '(Owner)' : isAdmin ? '(Staff)' : '';
 
     const [activeSection, setActiveSection] = useState(() => window.location.hash || '');
 
@@ -26,7 +27,7 @@ export default function Navbar({ onLoginClick, onLogout }) {
         window.addEventListener('hashchange', handleHashChange);
 
         // Pantau posisi scroll section aktif di homescreen
-        const sectionIds = ['beranda', 'layanan', 'produk', 'antrean', 'info'];
+        const sectionIds = ['beranda', 'layanan', 'produk', 'antrean', 'info', 'ulasan'];
 
         const updateActiveSection = () => {
             const scrollY = window.scrollY;
@@ -35,7 +36,7 @@ export default function Navbar({ onLoginClick, onLogout }) {
             const navOffset = window.innerWidth >= 640 ? 80 : 64;
 
             if (scrollY + viewportHeight >= docHeight - 16) {
-                setActiveSection('#info');
+                setActiveSection('#ulasan');
                 return;
             }
 

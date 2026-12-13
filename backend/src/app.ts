@@ -11,6 +11,11 @@ import adminRoutes from './routes/adminRoutes';
 import treatmentRoutes from './routes/treatmentRoutes';
 import inventoryRoutes from './routes/inventoryRoutes';
 import productRoutes from './routes/productRoutes';
+import branchRoutes from './routes/branchRoutes';
+import barberRoutes from './routes/barberRoutes';
+import supplierRoutes from './routes/supplierRoutes';
+import resellerRoutes from './routes/resellerRoutes';
+import reviewRoutes from './routes/reviewRoutes';
 import cookieParser from 'cookie-parser';
 import { originGuard } from './middleware/csrf';
 import rateLimit from 'express-rate-limit';
@@ -87,6 +92,11 @@ app.use('/api/v1/admins', adminRoutes);
 app.use('/api/v1/treatments', treatmentRoutes);
 app.use('/api/v1/inventaris', inventoryRoutes);
 app.use('/api/v1/products', productRoutes);
+app.use('/api/v1/branches', branchRoutes);
+app.use('/api/v1/barbers', barberRoutes);
+app.use('/api/v1/suppliers', supplierRoutes);
+app.use('/api/v1/resellers', resellerRoutes);
+app.use('/api/v1/reviews', reviewRoutes);
 
 // Dokumentasi API tidak ditampilkan di produksi (set ENABLE_DOCS=true kalau memang diperlukan)
 if (!isProd || process.env.ENABLE_DOCS === 'true') {

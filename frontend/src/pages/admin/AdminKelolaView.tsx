@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 interface AdminItem {
   id: string;
@@ -7,13 +8,38 @@ interface AdminItem {
   full_name: string;
   email: string;
   no_whatsapp: string;
+  branch_id?: string | null;
+  nama_cabang?: string | null;
   is_active: boolean;
+  is_owner?: boolean;
   last_login: string | null;
   created_at: string;
 }
 
+interface BranchOption {
+  id: string;
+  nama_cabang: string;
+  kota: string;
+}
+
+function isValidWaNumber(raw: string): boolean {
+  const digits = raw.replace(/[\s\-()+]/g, '');
+  if (!/^\d+$/.test(digits)) return false;
+  const normalized = digits.startsWith('62')
+    ? digits
+    : digits.startsWith('0')
+      ? `62${digits.slice(1)}`
+      : digits.startsWith('8')
+        ? `62${digits}`
+        : digits;
+  return /^628\d{8,12}$/.test(normalized);
+}
+
 export default function AdminKelolaView() {
+  const { user } = useAuth();
+  const isSuperAdmin = String(user?.role || '').toLowerCase() === 'superadmin';
   const [admins, setAdmins] = useState<AdminItem[]>([]);
+  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
@@ -27,6 +53,7 @@ export default function AdminKelolaView() {
     full_name: '',
     email: '',
     no_whatsapp: '',
+    branch_id: '',
   });
   const [addSubmitting, setAddSubmitting] = useState(false);
   const [addError, setAddError] = useState('');
@@ -41,6 +68,7 @@ export default function AdminKelolaView() {
     full_name: '',
     email: '',
     no_whatsapp: '',
+    branch_id: '',
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState('');
@@ -61,8 +89,16 @@ export default function AdminKelolaView() {
       if (search.trim()) params.search = search.trim();
       if (filterStatus !== 'all') params.is_active = filterStatus;
 
-      const res = await api.get('/admins', { params });
+      const [res, brRes] = await Promise.all([
+        api.get('/admins', { params }),
+        api.get('/branches', { params: { all: 'true' } }).catch(() => ({ data: { data: [] } })),
+      ]);
       setAdmins(Array.isArray(res.data?.data) ? res.data.data : []);
+      const brList = Array.isArray(brRes.data?.data) ? brRes.data.data : [];
+      setBranches(brList);
+      if (brList.length > 0) {
+        setAddForm((f) => (f.branch_id ? f : { ...f, branch_id: brList[0].id }));
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Gagal memuat daftar admin dari server.');
       setAdmins([]);
@@ -89,12 +125,12 @@ export default function AdminKelolaView() {
       setAddError('Semua field wajib diisi.');
       return;
     }
-    if (username.length < 3) {
-      setAddError('Username minimal 3 karakter.');
+    if (username.length < 3 || username.length > 30 || !/^[a-z0-9._-]+$/.test(username)) {
+      setAddError('Username harus 3-30 karakter (huruf kecil, angka, titik, underscore, atau "-").');
       return;
     }
-    if (!full_name) {
-      setAddError('Nama lengkap wajib diisi.');
+    if (!full_name || full_name.length < 2) {
+      setAddError('Nama lengkap minimal 2 karakter.');
       return;
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -105,15 +141,25 @@ export default function AdminKelolaView() {
       setAddError('Nomor WhatsApp wajib diisi.');
       return;
     }
+    if (!isValidWaNumber(no_whatsapp)) {
+      setAddError('Format nomor WhatsApp tidak valid (contoh: 081234567890).');
+      return;
+    }
 
     setAddSubmitting(true);
     try {
-      const payload = { username, full_name, email, no_whatsapp };
+      const payload = {
+        username,
+        full_name,
+        email,
+        no_whatsapp,
+        ...(addForm.branch_id ? { branch_id: addForm.branch_id } : {}),
+      };
 
       const res = await api.post('/admins', payload);
-      setNotice({ message: res.data?.message || 'Admin baru berhasil dibuat!', variant: 'success' });
+      setNotice({ message: res.data?.message || 'Staff baru berhasil dibuat!', variant: 'success' });
       setShowAddModal(false);
-      setAddForm({ username: '', full_name: '', email: '', no_whatsapp: '' });
+      setAddForm({ username: '', full_name: '', email: '', no_whatsapp: '', branch_id: branches[0]?.id || '' });
       await fetchAdmins();
     } catch (err: any) {
       setAddError(err.response?.data?.message || 'Gagal menambahkan admin baru.');
@@ -132,8 +178,8 @@ export default function AdminKelolaView() {
     const email = editForm.email.trim().toLowerCase();
     const no_whatsapp = editForm.no_whatsapp.trim();
 
-    if (!full_name) {
-      setEditError('Nama lengkap wajib diisi.');
+    if (!full_name || full_name.length < 2) {
+      setEditError('Nama lengkap minimal 2 karakter.');
       return;
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -144,10 +190,19 @@ export default function AdminKelolaView() {
       setEditError('Nomor WhatsApp wajib diisi.');
       return;
     }
+    if (!isValidWaNumber(no_whatsapp)) {
+      setEditError('Format nomor WhatsApp tidak valid (contoh: 081234567890).');
+      return;
+    }
 
     setEditSubmitting(true);
     try {
-      const payload = { full_name, email, no_whatsapp };
+      const payload = {
+        full_name,
+        email,
+        no_whatsapp,
+        ...(editForm.branch_id ? { branch_id: editForm.branch_id } : {}),
+      };
 
       await api.patch(`/admins/${editingAdmin.id}/profile`, payload);
       setNotice({ message: `Profil admin ${editingAdmin.username} berhasil diperbarui.`, variant: 'success' });
@@ -221,14 +276,16 @@ export default function AdminKelolaView() {
               HAK AKSES &amp; KONTROL SISTEM
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#18212c] text-amber-300 border border-[#18212c] shadow-sm">
-              SUPERADMIN KHUSUS
+              {isSuperAdmin ? 'SUPERADMIN KHUSUS' : 'OWNER KHUSUS'}
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-neutral-900 font-headline">
-            MANAJEMEN ADMIN
+            {isSuperAdmin ? 'KELOLA ADMIN & OWNER' : 'KELOLA KARYAWAN & STAFF'}
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
-            Kelola seluruh akun staf admin studio, daftarkan admin baru, dan atur status akses mereka.
+            {isSuperAdmin
+              ? 'Kelola akun Admin & Staff operasional barbershop. Akun Owner utama bersifat paten.'
+              : 'Akun Owner bersifat paten. Kelola akun Staff cabang (akses operasional tanpa pengaturan libur).'}
           </p>
         </div>
 
@@ -241,7 +298,7 @@ export default function AdminKelolaView() {
           className="px-4 py-2.5 rounded-xl bg-neutral-900 text-white text-xs font-headline font-black uppercase tracking-wider shadow-lg cursor-pointer hover:bg-neutral-800 hover:shadow-[0_4px_20px_rgba(0,0,0,0.3)] transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-2 self-start sm:self-auto border border-white/20"
         >
           <span className="material-symbols-outlined text-[18px]">person_add</span>
-          <span>Tambah Admin Baru</span>
+          <span>{isSuperAdmin ? 'Tambah Admin Baru' : 'Tambah Staff Baru'}</span>
         </button>
       </div>
 
@@ -407,7 +464,8 @@ export default function AdminKelolaView() {
             <table className="w-full text-left text-xs sm:text-sm text-slate-200">
               <thead className="bg-[#141b25] text-[10px] uppercase tracking-wider text-slate-300 border-b border-white/10">
                 <tr>
-                  <th className="px-5 py-3.5">Admin &amp; Username</th>
+                  <th className="px-5 py-3.5">Staff &amp; Username</th>
+                  <th className="px-5 py-3.5">Cabang</th>
                   <th className="px-5 py-3.5">Kontak</th>
                   <th className="px-5 py-3.5">Login Terakhir</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -424,10 +482,24 @@ export default function AdminKelolaView() {
                           {adm.full_name?.charAt(0)?.toUpperCase() || 'A'}
                         </div>
                         <div>
-                          <div className="font-bold text-white font-headline text-sm">{adm.full_name}</div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white font-headline text-sm">{adm.full_name}</span>
+                            {adm.is_owner && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[9px] font-headline font-black uppercase tracking-wider">
+                                OWNER PATEN
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] text-[#a7c9f8] font-mono">@{adm.username}</div>
                         </div>
                       </div>
+                    </td>
+
+                    {/* Cabang */}
+                    <td className="px-5 py-4 text-xs whitespace-nowrap">
+                      <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#141b25] border border-white/10 text-[#9cb4cc] font-semibold whitespace-nowrap">
+                        {adm.nama_cabang || 'Pusat'}
+                      </span>
                     </td>
 
                     {/* Kontak */}
@@ -470,47 +542,69 @@ export default function AdminKelolaView() {
                     </td>
 
                     {/* Tombol Aksi */}
-                    <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
-                      {/* Tombol Toggle Aktif/Nonaktif */}
-                      <button
-                        type="button"
-                        onClick={() => promptToggleStatus(adm)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all duration-200 border bg-[#273f5b]/80 hover:bg-[#314e70] text-[#e2ecf5] border-[#5f80a8]/50 active:scale-95"
-                      >
-                        {adm.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
+                    <td className="px-5 py-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {!adm.is_owner ? (
+                          <button
+                            type="button"
+                            onClick={() => promptToggleStatus(adm)}
+                            title={adm.is_active ? 'Nonaktifkan Admin' : 'Aktifkan Admin'}
+                            aria-label={`${adm.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${adm.full_name}`}
+                            className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                              adm.is_active
+                                ? 'bg-white/10 hover:bg-[#9e3546]/35 border-white/10 hover:border-[#c97885]/40 text-slate-300 hover:text-[#f0c4cb]'
+                                : 'bg-white/10 hover:bg-emerald-500/25 border-white/10 hover:border-emerald-400/40 text-slate-300 hover:text-emerald-200'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[17px]">
+                              {adm.is_active ? 'block' : 'check_circle'}
+                            </span>
+                          </button>
+                        ) : !isSuperAdmin ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[10px] font-headline font-bold uppercase tracking-wider">
+                            AKUN PATEN
+                          </span>
+                        ) : null}
 
-                      {/* Tombol Edit Profil */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingAdmin(adm);
-                          setEditForm({
-                            full_name: adm.full_name,
-                            email: adm.email,
-                            no_whatsapp: adm.no_whatsapp,
-                          });
-                          setEditError('');
-                          setShowEditModal(true);
-                        }}
-                        title="Edit Nama, Email & WhatsApp"
-                        className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer border border-white/10 transition-all active:scale-95"
-                      >
-                        Edit
-                      </button>
+                        {(isSuperAdmin || !adm.is_owner) && (
+                          <>
+                            {/* Tombol Edit Profil */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAdmin(adm);
+                                setEditForm({
+                                  full_name: adm.full_name,
+                                  email: adm.email,
+                                  no_whatsapp: adm.no_whatsapp,
+                                  branch_id: adm.branch_id || branches[0]?.id || '',
+                                });
+                                setEditError('');
+                                setShowEditModal(true);
+                              }}
+                              title="Edit Nama, Email & WhatsApp"
+                              aria-label={`Edit ${adm.full_name}`}
+                              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-slate-200 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                            >
+                              <span className="material-symbols-outlined text-[17px]">edit</span>
+                            </button>
 
-                      {/* Tombol Kirim Ulang Tautan Reset Password */}
-                      <button
-                        type="button"
-                        onClick={() => handleResetPassword(adm)}
-                        disabled={resettingId === adm.id || !adm.is_active}
-                        title="Kirim tautan reset password ke email admin"
-                        className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-bold cursor-pointer border border-white/10 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed align-middle inline-flex items-center"
-                      >
-                        <span className={`material-symbols-outlined text-[16px] ${resettingId === adm.id ? 'animate-spin' : ''}`}>
-                          lock_reset
-                        </span>
-                      </button>
+                            {/* Tombol Kirim Ulang Tautan Reset Password */}
+                            <button
+                              type="button"
+                              onClick={() => handleResetPassword(adm)}
+                              disabled={resettingId === adm.id || !adm.is_active}
+                              title="Kirim tautan reset password ke email admin"
+                              aria-label={`Reset password ${adm.full_name}`}
+                              className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white border border-white/10 inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <span className={`material-symbols-outlined text-[17px] ${resettingId === adm.id ? 'animate-spin' : ''}`}>
+                                lock_reset
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -620,6 +714,23 @@ export default function AdminKelolaView() {
                 />
               </div>
 
+              <div>
+                <label className="block text-[11px] font-headline uppercase font-bold text-slate-300 mb-1">
+                  Cabang Penempatan
+                </label>
+                <select
+                  value={addForm.branch_id}
+                  onChange={(e) => setAddForm({ ...addForm, branch_id: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#172230] border border-[#7b92ad]/25 text-white text-xs focus:outline-none focus:border-[#a7c9f8]"
+                >
+                  {branches.map((br) => (
+                    <option key={br.id} value={br.id}>
+                      {br.nama_cabang} ({br.kota})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="p-3 rounded-xl bg-[#172230] border border-[#7b92ad]/25 text-[11px] text-slate-300 space-y-1">
                 <div className="flex items-center gap-1.5 font-bold text-[#a7c9f8]">
                   <span className="material-symbols-outlined text-[15px]">info</span>
@@ -713,6 +824,23 @@ export default function AdminKelolaView() {
                   onChange={(e) => setEditForm({ ...editForm, no_whatsapp: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#131922] border border-white/15 text-white text-xs focus:outline-none focus:border-[#a7c9f8]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-headline uppercase font-bold text-slate-300 mb-1">
+                  Cabang Penempatan
+                </label>
+                <select
+                  value={editForm.branch_id}
+                  onChange={(e) => setEditForm({ ...editForm, branch_id: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#131922] border border-white/15 text-white text-xs focus:outline-none focus:border-[#a7c9f8]"
+                >
+                  {branches.map((br) => (
+                    <option key={br.id} value={br.id}>
+                      {br.nama_cabang} ({br.kota})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">

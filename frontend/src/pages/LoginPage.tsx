@@ -76,7 +76,7 @@ export default function LoginPage({ onNavigate }) {
         } catch (err: any) {
             setLoading(false);
             resetTurnstile();
-            const msg = err.response?.data?.message || 'Email atau password salah';
+            const msg = err.response?.data?.message || 'Terjadi kesalahan saat login, silakan coba lagi';
             setError(msg);
         }
     };

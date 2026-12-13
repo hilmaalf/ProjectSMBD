@@ -32,8 +32,8 @@ export const updateProfileSchema = z
 export const transactionsQuerySchema = z.object({
   page: z.coerce.number().int().min(1, 'page minimal 1').default(1),
   limit: z.coerce.number().int().min(1, 'limit minimal 1').max(50, 'limit maksimal 50').default(10),
-  jenis: z.enum(['semua', 'layanan'], 'jenis harus semua atau layanan').default('semua'),
+  jenis: z.enum(['semua', 'layanan', 'produk'], 'jenis harus semua, layanan, atau produk').default('semua'),
   status: z
-    .enum(['Menunggu', 'Dipanggil', 'Dilayani', 'Selesai', 'Batal'], 'status tidak valid')
+    .enum(['Menunggu', 'Dipanggil', 'Dilayani', 'Selesai', 'Batal', 'pending', 'selesai', 'dibatalkan'], 'status tidak valid')
     .optional(),
 }); 

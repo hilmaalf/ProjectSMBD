@@ -18,6 +18,8 @@ export default function CustomerAntreanView({
   const userName = user?.fullName || 'Pelanggan';
   const days = useMemo(() => getNext7DaysWIB(), []);
   const [selectedDate, setSelectedDate] = useState(days[0].id);
+  const [branches, setBranches] = useState<Array<{ id: string; nama_cabang: string }>>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('semua');
   const [queueData, setQueueData] = useState<any[]>([]);
@@ -57,9 +59,21 @@ export default function CustomerAntreanView({
     [days]
   );
 
+  useEffect(() => {
+    api.get('/branches')
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : [];
+        setBranches(list);
+        if (list.length > 0) setSelectedBranchId((prev) => prev || list[0].id);
+      })
+      .catch(() => setBranches([]));
+  }, []);
+
   const fetchLive = useCallback(async () => {
     try {
-      const res = await api.get('/queues/live', { params: { tanggal: selectedDate } });
+      const res = await api.get('/queues/live', {
+        params: { tanggal: selectedDate, ...(selectedBranchId ? { branch_id: selectedBranchId } : {}) },
+      });
       setMeta({
         buka: Boolean(res.data?.buka_sekarang ?? res.data?.buka),
         buka_tanggal: typeof res.data?.buka === 'boolean' ? res.data.buka : null,
@@ -75,7 +89,7 @@ export default function CustomerAntreanView({
     } finally {
       setLoading(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, selectedBranchId]);
 
   useEffect(() => {
     setLoading(true);
@@ -129,9 +143,25 @@ export default function CustomerAntreanView({
               Pantau antrean berjalan dan giliran pangkas rambut anda secara real-time.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 self-start sm:self-auto rounded-full bg-[#18212c]/90 border border-white/15 px-3 py-1.5 text-[10px] sm:text-xs font-semibold tracking-wider text-white shadow-md">
-            <span className="h-2 w-2 rounded-full bg-[#7b92ad] animate-pulse" />
-            <span>LIVE ANTREAN AKTIF</span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {branches.length > 0 && (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                aria-label="Pilih cabang antrean"
+                className="h-9 px-3 rounded-full bg-[#18212c]/90 border border-white/15 text-xs font-semibold text-white"
+              >
+                {branches.map((br) => (
+                  <option key={br.id} value={br.id}>
+                    {br.nama_cabang}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#18212c]/90 border border-white/15 px-3 py-1.5 text-[10px] sm:text-xs font-semibold tracking-wider text-white shadow-md">
+              <span className="h-2 w-2 rounded-full bg-[#7b92ad] animate-pulse" />
+              <span>LIVE ANTREAN AKTIF</span>
+            </div>
           </div>
         </div>
 
@@ -300,7 +330,10 @@ export default function CustomerAntreanView({
                         {q.nomor} {q.is_mine && <span className="ml-1 text-[10px] text-blue-300">(Anda)</span>}
                       </td>
                       <td className="px-5 py-3.5">{q.nama}</td>
-                      <td className="px-5 py-3.5">{q.treatment}</td>
+                      <td className="px-5 py-3.5">
+                        <div>{q.treatment}</div>
+                        {q.nama_kapster && <div className="text-[10px] text-[#9cb4cc]">Kapster: {q.nama_kapster}</div>}
+                      </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         {q.jam_mulai} - {q.jam_selesai}
                       </td>

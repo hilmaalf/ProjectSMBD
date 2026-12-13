@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import api from '../../../services/api';
 
-const QUICK_TAGS = [
+const SERVICE_TAGS = [
   'Pelayanan Ramah',
   'Potongan Presisi',
   'Tempat Bersih & Nyaman',
@@ -9,46 +10,97 @@ const QUICK_TAGS = [
   'Hairwash Segar',
 ];
 
+const PRODUCT_TAGS = [
+  'Kualitas Bagus',
+  'Original & Segel',
+  'Wangi Tahan Lama',
+  'Mudah Diaplikasikan',
+  'Packaging Rapi',
+  'Sesuai Ekspektasi',
+];
+
 interface ReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
+  bookingId?: string;
+  reviewType?: 'layanan' | 'produk';
   ticketCode?: string;
   serviceName?: string;
+  branchName?: string;
+  barberName?: string;
   onSubmitSuccess?: (reviewData?: any) => void;
 }
 
 export default function ReviewModal({
   isOpen,
   onClose,
+  bookingId = '',
+  reviewType = 'layanan',
   ticketCode = 'A-014',
-  serviceName = 'Haircut (Hairwash, Styling)',
   onSubmitSuccess,
 }: ReviewModalProps) {
+  const isProduct = reviewType === 'produk';
+  const quickTags = isProduct ? PRODUCT_TAGS : SERVICE_TAGS;
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
-  const [selectedTags, setSelectedTags] = useState([
-    'Pelayanan Ramah',
-    'Potongan Presisi',
-  ]);
+  const [selectedTags, setSelectedTags] = useState<string[]>(quickTags.slice(0, 2));
   const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const defaults = (reviewType === 'produk' ? PRODUCT_TAGS : SERVICE_TAGS).slice(0, 2);
+    setRating(5);
+    setHoverRating(0);
+    setSelectedTags(defaults);
+    setComment('');
+    setError('');
+    setIsSubmitted(false);
+  }, [isOpen, bookingId, reviewType]);
 
   if (!isOpen) return null;
 
-  const toggleTag = (tag) => {
+  const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitted(true);
-    setTimeout(() => {
-      setIsSubmitted(false);
-      if (onSubmitSuccess) onSubmitSuccess();
-      onClose();
-    }, 1200);
+    setError('');
+    if (!bookingId) {
+      setError(isProduct ? 'ID pesanan produk tidak ditemukan.' : 'ID booking tidak ditemukan.');
+      return;
+    }
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      setError('Pilih rating bintang antara 1 sampai 5.');
+      return;
+    }
+    if (comment.trim().length > 500) {
+      setError('Komentar ulasan maksimal 500 karakter.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const payload = isProduct
+        ? { order_id: bookingId, rating, tags: selectedTags, komentar: comment.trim() }
+        : { booking_id: bookingId, rating, tags: selectedTags, komentar: comment.trim() };
+      const res = await api.post('/reviews', payload);
+      setSubmitting(false);
+      setIsSubmitted(true);
+      setTimeout(() => {
+        setIsSubmitted(false);
+        setComment('');
+        if (onSubmitSuccess) onSubmitSuccess(res.data?.data);
+        onClose();
+      }, 1100);
+    } catch (err: any) {
+      setSubmitting(false);
+      setError(err.response?.data?.message || 'Gagal mengirim ulasan. Silakan coba lagi.');
+    }
   };
 
   return (
@@ -89,21 +141,22 @@ export default function ReviewModal({
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             {/* Header */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#141b25] border border-white/10 flex items-center justify-center text-[#9cb4cc] shadow-sm">
-                <span className="material-symbols-outlined text-2xl">rate_review</span>
-              </div>
-              <div>
-                <h3 className="font-headline font-black text-base sm:text-lg text-white uppercase tracking-tight">
-                  Beri Ulasan Layanan
-                </h3>
-                <p className="font-body text-xs text-slate-300">
-                  Tiket #{ticketCode} • {serviceName}
-                </p>
-              </div>
+            <div>
+              <h3 className="font-headline font-black text-base sm:text-lg text-white uppercase tracking-tight">
+                {isProduct ? 'Beri Ulasan Produk' : 'Beri Ulasan Layanan'}
+              </h3>
+              <p className="font-body text-xs text-slate-300">
+                {isProduct ? `Order #${ticketCode}` : `Tiket #${ticketCode}`}
+              </p>
             </div>
+
+            {error && (
+              <div className="p-3 rounded-xl bg-[#28151a]/95 border border-[#c97885]/40 text-[#f0c4cb] text-xs">
+                {error}
+              </div>
+            )}
 
             {/* Star Rating */}
             <div className="p-3.5 rounded-xl bg-[#141b25] border border-white/10 flex flex-col items-center justify-center space-y-1.5 shadow-inner">
@@ -136,21 +189,21 @@ export default function ReviewModal({
                 })}
               </div>
               <span className="text-xs font-headline font-bold text-[#9cb4cc]">
-                {rating === 5 && 'Sangat Memuaskan ⭐⭐⭐⭐⭐'}
-                {rating === 4 && 'Memuaskan ⭐⭐⭐⭐'}
-                {rating === 3 && 'Cukup Baik ⭐⭐⭐'}
-                {rating === 2 && 'Kurang Memuaskan ⭐⭐'}
-                {rating === 1 && 'Perlu Evaluasi ⭐'}
+                {rating === 5 && 'Sangat Memuaskan'}
+                {rating === 4 && 'Memuaskan'}
+                {rating === 3 && 'Cukup Baik'}
+                {rating === 2 && 'Kurang Memuaskan'}
+                {rating === 1 && 'Perlu Evaluasi'}
               </span>
             </div>
 
             {/* Quick Tags */}
             <div className="space-y-1.5">
               <label className="font-label text-[11px] uppercase font-bold tracking-wider text-slate-300">
-                Poin Plus Layanan:
+                {isProduct ? 'Poin Plus Produk:' : 'Poin Plus Layanan:'}
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_TAGS.map((tag) => {
+                {quickTags.map((tag) => {
                   const isSelected = selectedTags.includes(tag);
                   return (
                     <button
@@ -179,7 +232,11 @@ export default function ReviewModal({
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 rows={3}
-                placeholder="Ceritakan pengalaman Anda, hasil cukuran, atau keramahan barber..."
+                placeholder={
+                  isProduct
+                    ? 'Ceritakan pengalaman Anda menggunakan produk ini...'
+                    : 'Ceritakan pengalaman Anda, hasil cukuran, atau keramahan barber...'
+                }
                 className="w-full rounded-xl bg-[#141b25] border border-white/10 p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#7b92ad] transition-colors resize-none"
               />
             </div>
@@ -195,9 +252,10 @@ export default function ReviewModal({
               </button>
               <button
                 type="submit"
-                className="py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-neutral-900 text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer active:scale-95"
+                disabled={submitting}
+                className="py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-neutral-900 text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer active:scale-95 disabled:opacity-50"
               >
-                Kirim Ulasan
+                {submitting ? 'Mengirim...' : 'Kirim Ulasan'}
               </button>
             </div>
           </form>
