@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import pool, { withTx } from '../config/db';
+import crypto from 'crypto';
+import pool, { withTx, isUniqueError, isFkError } from '../config/db';
 import { createBranchSchema, idParamSchema, updateBranchSchema } from '../validators/branchSchema';
 
 const actorOf = (req: Request) => ({
@@ -9,39 +10,41 @@ const actorOf = (req: Request) => ({
   ip: req.ip ?? '0.0.0.0',
 });
 
-const BRANCH_COLS = `
-  b.branch_id AS id,
-  b.kode_cabang,
-  b.nama_cabang,
-  b.tipe,
-  b.alamat,
-  b.kota,
-  b.no_whatsapp,
-  b.foto_url,
-  b.maps_url,
-  to_char(b.jam_buka, 'HH24:MI') AS jam_buka,
-  to_char(b.jam_tutup, 'HH24:MI') AS jam_tutup,
-  b.jumlah_blok_waktu,
-  b.hari_operasional,
-  b.is_active,
-  b.created_at
-`;
+// Mapping tabel ERD dbo.cabang (+ setting_operasional) ke format DTO frontend /api/v1/branches
+const BRANCH_SELECT = `
+  SELECT c.cabang_id AS id,
+         UPPER(LEFT(REPLACE(c.nama_cabang, ' ', ''), 8)) AS kode_cabang,
+         c.nama_cabang,
+         CASE WHEN c.nama_cabang LIKE '%Pusat%' THEN 'Pusat' ELSE 'Cabang' END AS tipe,
+         c.alamat,
+         '' AS kota,
+         c.no_whatsapp,
+         '' AS foto_url,
+         '' AS maps_url,
+         CONVERT(VARCHAR(5), COALESCE(s.jam_buka, CAST('08:00:00' AS TIME)), 108) AS jam_buka,
+         CONVERT(VARCHAR(5), COALESCE(s.jam_tutup, CAST('12:30:00' AS TIME)), 108) AS jam_tutup,
+         COALESCE(s.jumlah_blok_waktu, 6) AS jumlah_blok_waktu,
+         COALESCE(c.hari_operasional, '3,4,5,6') AS hari_operasional,
+         c.tanggal_buka,
+         c.is_active,
+         c.created_at,
+         (SELECT COUNT(*) FROM dbo.karyawan k WHERE k.cabang_id = c.cabang_id AND k.is_active = 1) AS jumlah_kapster,
+         CAST(0 AS FLOAT) AS avg_rating,
+         0 AS review_count
+  FROM dbo.cabang c
+  LEFT JOIN dbo.setting_operasional s ON s.setting_id = 1`;
 
-// GET /branches (Publik; Owner/Staff bisa ?all=true)
+// GET /branches
 export const listBranches = async (req: Request, res: Response): Promise<void> => {
   const isStaff = req.user?.role === 'Admin' || req.user?.role === 'SuperAdmin';
   const showAll = isStaff && req.query.all === 'true';
 
   try {
-    const where = showAll ? '' : 'WHERE b.is_active = TRUE';
+    const where = showAll ? '' : 'WHERE c.is_active = 1';
     const r = await pool.query(
-      `SELECT ${BRANCH_COLS},
-              (SELECT COUNT(*)::int FROM barbers bar WHERE bar.branch_id = b.branch_id AND bar.is_active = TRUE) AS jumlah_kapster,
-              (SELECT ROUND(AVG(rv.rating)::numeric, 1)::float FROM reviews rv WHERE rv.branch_id = b.branch_id) AS avg_rating,
-              (SELECT COUNT(*)::int FROM reviews rv WHERE rv.branch_id = b.branch_id) AS review_count
-       FROM branches b
+      `${BRANCH_SELECT}
        ${where}
-       ORDER BY (b.tipe = 'Pusat') DESC, b.created_at ASC`
+       ORDER BY CASE WHEN c.nama_cabang LIKE '%Pusat%' THEN 0 ELSE 1 END, c.tanggal_buka ASC, c.created_at ASC`
     );
     res.json({ data: r.rows });
   } catch (err) {
@@ -50,7 +53,7 @@ export const listBranches = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-// POST /branches (Owner / SuperAdmin)
+// POST /branches
 export const createBranch = async (req: Request, res: Response): Promise<void> => {
   const body = createBranchSchema.safeParse(req.body);
   if (!body.success) {
@@ -58,23 +61,22 @@ export const createBranch = async (req: Request, res: Response): Promise<void> =
     return;
   }
   const d = body.data;
+  const newId = crypto.randomUUID();
+  const alamatFull = d.kota ? `${d.alamat}${d.alamat ? ', ' : ''}${d.kota}` : d.alamat;
 
   try {
     const created = await withTx(actorOf(req), async (c) => {
-      const ins = await c.query(
-        `INSERT INTO branches (kode_cabang, nama_cabang, tipe, alamat, kota, no_whatsapp, foto_url, maps_url, jam_buka, jam_tutup, jumlah_blok_waktu, hari_operasional)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::time, $10::time, $11, $12)
-         RETURNING branch_id AS id, kode_cabang, nama_cabang, tipe, alamat, kota, no_whatsapp, foto_url, maps_url,
-                   to_char(jam_buka, 'HH24:MI') AS jam_buka, to_char(jam_tutup, 'HH24:MI') AS jam_tutup,
-                   jumlah_blok_waktu, hari_operasional, is_active, created_at`,
-        [d.kode_cabang, d.nama_cabang, d.tipe, d.alamat, d.kota, d.no_whatsapp ?? '', d.foto_url ?? '', d.maps_url ?? '', d.jam_buka, d.jam_tutup, d.jumlah_blok_waktu, d.hari_operasional]
+      await c.query(
+        `INSERT INTO dbo.cabang (cabang_id, nama_cabang, alamat, no_whatsapp, hari_operasional)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [newId, d.nama_cabang, alamatFull, d.no_whatsapp ?? '', d.hari_operasional]
       );
-      return ins.rows[0];
+      return (await c.query(`${BRANCH_SELECT} WHERE c.cabang_id = $1`, [newId])).rows[0];
     });
     res.status(201).json({ message: 'Cabang berhasil ditambahkan', data: created });
   } catch (err: any) {
-    if (err?.code === '23505') {
-      res.status(409).json({ message: 'Kode atau nama cabang sudah digunakan' });
+    if (isUniqueError(err)) {
+      res.status(409).json({ message: 'Nama cabang sudah digunakan' });
       return;
     }
     console.error(err);
@@ -82,7 +84,7 @@ export const createBranch = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-// PATCH /branches/:id (Owner / SuperAdmin)
+// PATCH /branches/:id
 export const updateBranch = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -98,50 +100,45 @@ export const updateBranch = async (req: Request, res: Response): Promise<void> =
 
   try {
     const out = await withTx(actorOf(req), async (c) => {
-      const existing = (await c.query('SELECT to_char(jam_buka, \'HH24:MI\') AS jam_buka, to_char(jam_tutup, \'HH24:MI\') AS jam_tutup FROM branches WHERE branch_id = $1', [id.data.id])).rows[0];
+      const existing = (await c.query('SELECT cabang_id FROM dbo.cabang WHERE cabang_id = $1', [id.data.id])).rows[0];
       if (!existing) return { notFound: true as const };
 
-      const nextOpen = d.jam_buka ?? existing.jam_buka;
-      const nextClose = d.jam_tutup ?? existing.jam_tutup;
-      if (nextClose <= nextOpen) {
+      if (d.jam_buka && d.jam_tutup && d.jam_tutup <= d.jam_buka) {
         return { badHours: true as const };
       }
 
-      const upd = await c.query(
-        `UPDATE branches
+      await c.query(
+        `UPDATE dbo.cabang
          SET nama_cabang = COALESCE($2, nama_cabang),
-             tipe = COALESCE($3, tipe),
-             alamat = COALESCE($4, alamat),
-             kota = COALESCE($5, kota),
-             no_whatsapp = COALESCE($6, no_whatsapp),
-             foto_url = COALESCE($7, foto_url),
-             maps_url = COALESCE($8, maps_url),
-             jam_buka = COALESCE($9::time, jam_buka),
-             jam_tutup = COALESCE($10::time, jam_tutup),
-             jumlah_blok_waktu = COALESCE($11, jumlah_blok_waktu),
-             hari_operasional = COALESCE($12, hari_operasional),
-             is_active = COALESCE($13, is_active)
-         WHERE branch_id = $1
-         RETURNING branch_id AS id, kode_cabang, nama_cabang, tipe, alamat, kota, no_whatsapp, foto_url, maps_url,
-                   to_char(jam_buka, 'HH24:MI') AS jam_buka, to_char(jam_tutup, 'HH24:MI') AS jam_tutup,
-                   jumlah_blok_waktu, hari_operasional, is_active, created_at`,
+             alamat      = COALESCE($3, alamat),
+             no_whatsapp = COALESCE($4, no_whatsapp),
+         is_active   = COALESCE($5, is_active),
+         hari_operasional = COALESCE($6, hari_operasional)
+         WHERE cabang_id = $1`,
         [
           id.data.id,
           d.nama_cabang ?? null,
-          d.tipe ?? null,
           d.alamat ?? null,
-          d.kota ?? null,
           d.no_whatsapp ?? null,
-          d.foto_url ?? null,
-          d.maps_url ?? null,
-          d.jam_buka ?? null,
-          d.jam_tutup ?? null,
-          d.jumlah_blok_waktu ?? null,
-          d.hari_operasional ?? null,
           d.is_active ?? null,
+          d.hari_operasional ?? null,
         ]
       );
-      return { row: upd.rows[0] };
+
+      if (d.jam_buka || d.jam_tutup || d.jumlah_blok_waktu) {
+        await c.query(
+          `UPDATE dbo.setting_operasional
+           SET jam_buka          = COALESCE(TRY_CAST($1 AS TIME(0)), jam_buka),
+               jam_tutup         = COALESCE(TRY_CAST($2 AS TIME(0)), jam_tutup),
+               jumlah_blok_waktu = COALESCE($3, jumlah_blok_waktu),
+               terakhir_diperbarui = dbo.now_wib()
+           WHERE setting_id = 1`,
+          [d.jam_buka ?? null, d.jam_tutup ?? null, d.jumlah_blok_waktu ?? null]
+        );
+      }
+
+      const row = (await c.query(`${BRANCH_SELECT} WHERE c.cabang_id = $1`, [id.data.id])).rows[0];
+      return { row };
     });
 
     if ('notFound' in out) {
@@ -154,7 +151,7 @@ export const updateBranch = async (req: Request, res: Response): Promise<void> =
     }
     res.json({ message: 'Data cabang berhasil diperbarui', data: out.row });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nama cabang sudah digunakan' });
       return;
     }
@@ -163,7 +160,7 @@ export const updateBranch = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-// DELETE /branches/:id (Owner / SuperAdmin)
+// DELETE /branches/:id
 export const deleteBranch = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -173,12 +170,16 @@ export const deleteBranch = async (req: Request, res: Response): Promise<void> =
 
   try {
     const out = await withTx(actorOf(req), async (c) => {
-      const cur = (await c.query('SELECT tipe FROM branches WHERE branch_id = $1', [id.data.id])).rows[0];
+      const cur = (
+        await c.query('SELECT cabang_id AS id, nama_cabang FROM dbo.cabang WHERE cabang_id = $1', [id.data.id])
+      ).rows[0];
       if (!cur) return { error: [404, 'Cabang tidak ditemukan'] as const };
-      if (cur.tipe === 'Pusat') return { error: [409, 'Cabang Pusat tidak dapat dihapus'] as const };
+      if (String(cur.nama_cabang).toLowerCase().includes('pusat')) {
+        return { error: [409, 'Cabang Pusat tidak dapat dihapus'] as const };
+      }
 
-      const del = await c.query('DELETE FROM branches WHERE branch_id = $1 RETURNING branch_id AS id, nama_cabang', [id.data.id]);
-      return { data: del.rows[0] };
+      await c.query('DELETE FROM dbo.cabang WHERE cabang_id = $1', [id.data.id]);
+      return { data: cur };
     });
 
     if ('error' in out && out.error) {
@@ -187,7 +188,7 @@ export const deleteBranch = async (req: Request, res: Response): Promise<void> =
     }
     res.json({ message: 'Cabang berhasil dihapus', data: out.data });
   } catch (err: any) {
-    if (err?.code === '23503') {
+    if (isFkError(err)) {
       res.status(409).json({ message: 'Cabang masih memiliki data antrean/staff/kapster, nonaktifkan saja jika tidak dipakai' });
       return;
     }
@@ -195,4 +196,3 @@ export const deleteBranch = async (req: Request, res: Response): Promise<void> =
     res.status(500).json({ message: 'Terjadi kesalahan server' });
   }
 };
-

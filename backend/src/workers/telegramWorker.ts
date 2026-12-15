@@ -1,11 +1,11 @@
 import 'dotenv/config';
-import pool from '../config/db';
+import pool, { withTx } from '../config/db';
 import { buatNotifikasiHarian } from './jadwalNotifikasi';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
-const INTERVAL_MS = 5000; // cek tabel notifikasi tiap 5 detik
-const BATCH_SIZE = 10;    // maksimal pesan yang diproses sekali cek
-const MAX_COBA = 5;       // setelah 5 kali gagal, status menjadi 'Gagal'
+const INTERVAL_MS = 5000;
+const BATCH_SIZE = 10;
+const MAX_COBA = 5;
 
 if (!TOKEN) {
   console.error('[bot] TELEGRAM_BOT_TOKEN belum diisi di .env');
@@ -13,7 +13,7 @@ if (!TOKEN) {
 }
 
 interface PendingNotif {
-  notif_id: string;
+  notifikasi_id: string;
   tujuan: string;
   isi_pesan: string;
 }
@@ -34,60 +34,33 @@ async function kirimTelegram(chatId: string, teks: string): Promise<string | nul
 }
 
 async function prosesAntrian(): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  await withTx(
+    { role: 'System', email: 'telegram-worker@studiocukur.local', ip: '127.0.0.1' },
+    async (c) => {
+      const { rows } = await c.query<PendingNotif>(
+        'EXEC dbo.sp_claim_pending_notifications @max_coba = $1, @batch_size = $2',
+        [MAX_COBA, BATCH_SIZE]
+      );
 
-    const { rows } = await client.query<PendingNotif>(
-      `SELECT notif_id, tujuan, isi_pesan
-       FROM notifikasi
-       WHERE status_kirim = 'Belum terkirim' AND jumlah_coba < $1
-       LIMIT $2
-       FOR UPDATE SKIP LOCKED`,
-      [MAX_COBA, BATCH_SIZE]
-    );
-
-    for (const n of rows) {
-      const error = await kirimTelegram(n.tujuan, n.isi_pesan);
-
-      if (error === null) {
-        await client.query(
-          `UPDATE notifikasi
-           SET status_kirim = 'Terkirim', waktu_kirim = now_wib(),
-               jumlah_coba = jumlah_coba + 1, error_terakhir = NULL
-           WHERE notif_id = $1`,
-          [n.notif_id]
+      for (const n of rows) {
+        const error = await kirimTelegram(n.tujuan, n.isi_pesan);
+        await c.query(
+          'EXEC dbo.sp_mark_notification_result @notifikasi_id = $1, @error_msg = $2, @max_coba = $3',
+          [n.notifikasi_id, error, MAX_COBA]
         );
-      } else {
-        await client.query(
-          `UPDATE notifikasi
-           SET jumlah_coba = jumlah_coba + 1,
-               error_terakhir = LEFT($2, 255),
-               status_kirim = CASE WHEN jumlah_coba + 1 >= $3 THEN 'Gagal' ELSE status_kirim END
-           WHERE notif_id = $1`,
-          [n.notif_id, error, MAX_COBA]
-        );
-        console.error(`[bot] gagal kirim ${n.notif_id}: ${error}`);
+        if (error !== null) {
+          console.error(`[bot] gagal kirim ${n.notifikasi_id}: ${error}`);
+        }
       }
     }
-
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  );
 }
 
 let timer: NodeJS.Timeout | undefined;
 let berhenti = false;
-
 let terakhirJadwal = 0;
 
-// Pakai setTimeout (bukan setInterval) supaya pengecekan berikutnya baru jalan setelah yang sekarang selesai
 async function loop(): Promise<void> {
-  // Cek jadwal rekap cukup sekali semenit
   if (Date.now() - terakhirJadwal >= 60000) {
     terakhirJadwal = Date.now();
     try {
@@ -105,7 +78,6 @@ async function loop(): Promise<void> {
   if (!berhenti) timer = setTimeout(loop, INTERVAL_MS);
 }
 
-// Dipanggil saat Ctrl+C atau saat Docker/PM2 menghentikan proses
 async function matikan(signal: string): Promise<void> {
   console.log(`[bot] ${signal} diterima, berhenti...`);
   berhenti = true;

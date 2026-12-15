@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../services/api';
 import Section from '../components/Section';
 import Reveal from '../components/Reveal';
@@ -37,6 +37,7 @@ export default function ReviewsSection() {
   const [modalMode, setModalMode] = useState<'closed' | 'single' | 'all'>('closed');
   const [selectedReview, setSelectedReview] = useState<PublicReview | null>(null);
   const [branchFilter, setBranchFilter] = useState('all');
+  const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.get('/reviews')
@@ -85,6 +86,15 @@ export default function ReviewsSection() {
     setModalMode('all');
   };
 
+  const scrollReviews = (direction: -1 | 1) => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const cardWidth = track.firstElementChild?.getBoundingClientRect().width ?? 320;
+    const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({ left: direction * (cardWidth + gap), behavior: 'smooth' });
+  };
+
   const displayAvgStars = summary.average_rating > 0 ? Math.round(summary.average_rating) : 5;
 
   return (
@@ -100,16 +110,38 @@ export default function ReviewsSection() {
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={openAllReviews}
-            className="group self-start sm:self-auto inline-flex items-center gap-2 rounded-full bg-[#161e29]/95 border border-white/20 px-4 py-2 text-xs font-headline font-bold uppercase tracking-wider text-white shadow-md cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.03] hover:border-[#9bb7d4]/70 hover:bg-[#1c2635] hover:shadow-[0_12px_28px_rgba(0,0,0,0.4),0_0_22px_rgba(155,183,212,0.32)] active:scale-95 active:border-[#b5cbe2] active:shadow-[0_0_28px_rgba(155,183,212,0.5)]"
-          >
-            <span className="material-symbols-outlined text-[16px] text-[#9cb4cc]" style={{ fontVariationSettings: "'FILL' 1" }}>
-              reviews
-            </span>
-            <span>Lihat Semua Ulasan</span>
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {reviews.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => scrollReviews(-1)}
+                  aria-label="Geser ulasan ke kiri"
+                  className="w-9 h-9 rounded-full bg-[#18212c]/90 border border-white/15 text-slate-200 hover:text-white hover:bg-[#18212c] shadow-md flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollReviews(1)}
+                  aria-label="Geser ulasan ke kanan"
+                  className="w-9 h-9 rounded-full bg-[#18212c]/90 border border-white/15 text-slate-200 hover:text-white hover:bg-[#18212c] shadow-md flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={openAllReviews}
+              className="group inline-flex items-center gap-2 rounded-full bg-[#161e29]/95 border border-white/20 px-4 py-2 text-xs font-headline font-bold uppercase tracking-wider text-white shadow-md cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.03] hover:border-[#9bb7d4]/70 hover:bg-[#1c2635] hover:shadow-[0_12px_28px_rgba(0,0,0,0.4),0_0_22px_rgba(155,183,212,0.32)] active:scale-95 active:border-[#b5cbe2] active:shadow-[0_0_28px_rgba(155,183,212,0.5)]"
+            >
+              <span className="material-symbols-outlined text-[16px] text-[#9cb4cc]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                reviews
+              </span>
+              <span>Lihat Semua Ulasan</span>
+            </button>
+          </div>
         </Reveal>
 
         {reviews.length === 0 ? (
@@ -119,41 +151,78 @@ export default function ReviewsSection() {
             </div>
           </Reveal>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-            {reviews.slice(0, 6).map((rv, idx) => (
-              <Reveal key={rv.id} delay={idx * 50}>
+          <Reveal>
+            <div
+              ref={trackRef}
+              className="flex flex-nowrap gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-4 pt-1 [scrollbar-width:thin] [scrollbar-color:rgba(24,33,44,0.45)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-black/10 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#18212c]/50 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#18212c]/75"
+            >
+              {reviews.slice(0, 6).map((rv) => (
                 <button
+                  key={rv.id}
                   type="button"
                   onClick={() => openSingleReview(rv)}
-                  className="group relative w-full text-left metallic-glass rounded-2xl px-5 py-4 bg-[#161e29]/95 border border-white/15 text-white shadow-xl flex items-center justify-between gap-3 cursor-pointer transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-[1.02] hover:border-[#9bb7d4]/70 hover:bg-[#1c2635] hover:shadow-[0_16px_36px_rgba(0,0,0,0.45),0_0_24px_rgba(155,183,212,0.34)] active:scale-95 active:border-[#b5cbe2] active:shadow-[0_0_34px_rgba(155,183,212,0.6)]"
+                  aria-label={`Baca ulasan ${rv.customer_name}, rating ${rv.rating} dari 5`}
+                  className="group relative flex min-h-[220px] w-[85%] min-w-[280px] shrink-0 snap-start flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-white/15 bg-[#161e29]/95 p-4 text-left text-white shadow-xl transition-all duration-300 ease-out hover:-translate-y-1 hover:border-[#9bb7d4]/70 hover:bg-[#1c2635] hover:shadow-[0_16px_36px_rgba(0,0,0,0.45),0_0_24px_rgba(155,183,212,0.34)] active:scale-[0.99] active:border-[#b5cbe2] sm:w-[340px] sm:p-5 lg:w-[365px]"
                 >
                   <span className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_right,rgba(155,183,212,0.18)_0%,transparent_70%)]" />
-                  <span className="font-headline font-bold text-sm sm:text-base text-white truncate relative z-10">
-                    {rv.customer_name}
-                  </span>
-
-                  <div className="flex items-center gap-0.5 shrink-0 relative z-10">
-                    {[1, 2, 3, 4, 5].map((star) => {
-                      const filled = star <= rv.rating;
-                      return (
-                        <span
-                          key={star}
-                          className="material-symbols-outlined text-lg sm:text-xl transition-transform duration-300 group-hover:scale-110"
-                          style={{
-                            color: filled ? '#fbbf24' : '#475569',
-                            fontVariationSettings: filled ? "'FILL' 1" : "'FILL' 0",
-                            filter: filled ? 'drop-shadow(0 0 6px rgba(251,191,36,0.45))' : 'none',
-                          }}
-                        >
-                          star
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="block truncate font-headline text-sm font-bold text-white sm:text-base">
+                          {rv.customer_name}
                         </span>
-                      );
-                    })}
+                        {rv.treatment && (
+                          <span className="mt-0.5 block truncate text-[11px] text-slate-400">
+                            {rv.treatment}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => {
+                          const filled = star <= rv.rating;
+                          return (
+                            <span
+                              key={star}
+                              className="material-symbols-outlined text-lg sm:text-xl"
+                              style={{
+                                color: filled ? '#fbbf24' : '#475569',
+                                fontVariationSettings: filled ? "'FILL' 1" : "'FILL' 0",
+                                filter: filled ? 'drop-shadow(0 0 6px rgba(251,191,36,0.45))' : 'none',
+                              }}
+                            >
+                              star
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <p className="line-clamp-4 text-xs leading-relaxed text-slate-100 sm:text-sm">
+                      {rv.komentar ? `“${rv.komentar}”` : 'Pelanggan memberikan rating tanpa komentar tambahan.'}
+                    </p>
+
+                    {rv.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {rv.tags.slice(0, 2).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-[10px] text-slate-200"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[10px] font-semibold text-[#9cb4cc]">
+                    <span>{rv.review_type === 'produk' ? 'Pembelian Produk' : rv.nama_cabang || 'Studio Pusat'}</span>
+                    {rv.nama_kapster && <span>Kapster: {rv.nama_kapster}</span>}
                   </div>
                 </button>
-              </Reveal>
-            ))}
-          </div>
+              ))}
+            </div>
+          </Reveal>
         )}
       </div>
 

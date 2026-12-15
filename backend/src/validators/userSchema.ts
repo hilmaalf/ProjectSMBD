@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { normalizePhone } from './authSchema';
 
-export const idParamSchema = z.object({ id: z.string().uuid('ID user tidak valid') });
+export const idParamSchema = z.object({ id: z.guid('ID user tidak valid') });
 
 export const listUsersQuerySchema = z.object({
   page: z.coerce.number().int().min(1, 'page minimal 1').default(1),

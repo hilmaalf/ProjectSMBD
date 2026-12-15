@@ -19,7 +19,7 @@ import reviewRoutes from './routes/reviewRoutes';
 import cookieParser from 'cookie-parser';
 import { originGuard } from './middleware/csrf';
 import rateLimit from 'express-rate-limit';
-import pool from './config/db';
+import pool, { ensureCompatibilitySchema } from './config/db';
 import { validateEnv } from './config/env';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -52,6 +52,7 @@ app.use(
   })
 );
 
+app.use('/api/v1/products', express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use(cookieParser());
@@ -61,12 +62,38 @@ app.use('/api/v1/auth', authRoutes);
 let shuttingDown = false; // menjadi true saat server mulai berhenti
 
 // Cek hidup: proses berjalan (tidak menyentuh database)
+/**
+ * @openapi
+ * /healthz:
+ *   get:
+ *     summary: Cek proses backend
+ *     description: Memeriksa bahwa proses backend berjalan tanpa memeriksa koneksi database.
+ *     tags: [System]
+ *     responses:
+ *       200:
+ *         description: Backend aktif
+ */
 app.get('/healthz', (_req: Request, res: Response) => {
   res.json({ status: 'ok' });
 });
 
 // Cek siap: database bisa dihubungi dan server tidak sedang berhenti
 const readyLimiter = rateLimit({ windowMs: 60000, limit: 60, standardHeaders: true, legacyHeaders: false });
+/**
+ * @openapi
+ * /readyz:
+ *   get:
+ *     summary: Cek kesiapan backend dan database
+ *     description: Memeriksa koneksi database; dibatasi 60 permintaan per menit.
+ *     tags: [System]
+ *     responses:
+ *       200:
+ *         description: Backend dan database siap
+ *       429:
+ *         description: Batas permintaan terlampaui
+ *       503:
+ *         description: Backend sedang berhenti atau database tidak tersedia
+ */
 app.get('/readyz', readyLimiter, async (_req: Request, res: Response) => {
   if (shuttingDown) {
     res.status(503).json({ status: 'shutting_down' });
@@ -123,9 +150,14 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction): void => {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const server = app.listen(PORT, () =>
-  console.log(`Server jalan di port ${PORT} (${isProd ? 'production' : 'development'})`)
-);
+let server: ReturnType<typeof app.listen>;
+
+async function start(): Promise<void> {
+  await ensureCompatibilitySchema();
+  server = app.listen(PORT, () =>
+    console.log(`Server jalan di port ${PORT} (${isProd ? 'production' : 'development'})`)
+  );
+}
 
 async function shutdown(alasan: string, exitCode = 0): Promise<void> {
   if (shuttingDown) return;
@@ -138,6 +170,11 @@ async function shutdown(alasan: string, exitCode = 0): Promise<void> {
     process.exit(1);
   }, 10000).unref();
 
+  if (!server) {
+    await pool.end();
+    process.exit(exitCode);
+    return;
+  }
   server.close(async () => {
     try {
       await pool.end();
@@ -160,4 +197,9 @@ process.on('unhandledRejection', (reason) => {
 process.on('uncaughtException', (err) => {
   console.error('uncaughtException:', err);
   void shutdown('uncaughtException', 1);
+});
+
+void start().catch((err) => {
+  console.error('Gagal menyiapkan database/backend:', err);
+  void shutdown('Startup gagal', 1);
 });

@@ -8,7 +8,7 @@ const phoneOptional = z
   .transform((v) => (v ? normalizePhone(v) : ''))
   .refine((v) => !v || /^628\d{8,12}$/.test(v), 'Nomor WhatsApp tidak valid (contoh: 081234567890)');
 
-export const idParamSchema = z.object({ id: z.string().uuid('ID tidak valid') });
+export const idParamSchema = z.object({ id: z.guid('ID tidak valid') });
 
 export const createSupplierSchema = z.object({
   nama_supplier: z.string().trim().min(2, 'Nama supplier minimal 2 karakter').max(120),
@@ -32,9 +32,9 @@ export const updateSupplierSchema = createSupplierSchema.partial().extend({
 
 export const createRestockSchema = z
   .object({
-    supplier_id: z.string().uuid('Pilih supplier yang valid'),
-    product_id: z.string().uuid('Pilih produk yang valid').optional(),
-    inventaris_id: z.string().uuid('Pilih barang inventaris yang valid').optional(),
+    supplier_id: z.guid('Pilih supplier yang valid'),
+    product_id: z.guid('Pilih produk yang valid').optional(),
+    inventaris_id: z.guid('Pilih barang inventaris yang valid').optional(),
     qty: z.coerce.number().int('Jumlah harus bilangan bulat').min(1, 'Jumlah minimal 1').max(10000),
     harga_beli_satuan: z.coerce.number().int('Harga beli harus bilangan bulat').min(0, 'Harga beli minimal 0').max(100000000),
     catatan: z.string().trim().max(500).default(''),
@@ -56,8 +56,8 @@ export const updateResellerSchema = createResellerSchema.partial().extend({
 });
 
 export const createResellerOrderSchema = z.object({
-  reseller_id: z.string().uuid('Pilih reseller yang valid'),
-  product_id: z.string().uuid('Pilih produk yang valid'),
+  reseller_id: z.guid('Pilih reseller yang valid'),
+  product_id: z.guid('Pilih produk yang valid'),
   qty: z.coerce.number().int('Jumlah harus bilangan bulat').min(1, 'Jumlah minimal 1').max(10000),
   harga_satuan: z.coerce.number().int().min(0).max(100000000).optional(),
   catatan: z.string().trim().max(500).default(''),

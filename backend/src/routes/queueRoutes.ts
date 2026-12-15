@@ -4,6 +4,7 @@ import auth, { optionalAuth, requireRole, requireOwner } from '../middleware/aut
 import { getLive, getSlots, createQueue, cancelQueue } from '../controllers/queueController';
 import {
   createManualQueue,
+  replaceUnfinishedWithWalkIn,
   updateQueueStatus,
   setOperational,
   listClosedDates,
@@ -186,6 +187,47 @@ router.post('/manual', auth, requireRole('Admin'), createManualQueue);
 
 /**
  * @openapi
+ * /api/v1/queues/unfinished/{id}/walk-in:
+ *   post:
+ *     summary: Ganti booking tanggal lalu dengan antrean walk-in hari ini (Admin)
+ *     description: Membuat walk-in dan membatalkan booking lama dalam satu transaksi. Detail booking lama tetap tersimpan.
+ *     tags: [Queues]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [tanggal, blok, treatment_id, nama, no_whatsapp]
+ *             properties:
+ *               tanggal: { type: string, example: "2026-11-19" }
+ *               blok: { type: integer, example: 2 }
+ *               treatment_id: { type: string, format: uuid }
+ *               branch_id: { type: string, format: uuid }
+ *               barber_id: { type: string, format: uuid }
+ *               nama: { type: string }
+ *               no_whatsapp: { type: string }
+ *     responses:
+ *       201:
+ *         description: Walk-in dibuat dan booking lama disimpan dengan status Batal
+ *       400:
+ *         description: Input tidak valid atau tanggal walk-in bukan hari ini
+ *       404:
+ *         description: Booking lama tidak ditemukan
+ *       409:
+ *         description: Booking lama sudah ditangani atau blok tidak tersedia
+ */
+router.post('/unfinished/:id/walk-in', auth, requireRole('Admin'), replaceUnfinishedWithWalkIn);
+
+/**
+ * @openapi
  * /api/v1/queues/operational:
  *   get:
  *     summary: Daftar tanggal yang ditutup (Admin, SuperAdmin)
@@ -243,7 +285,7 @@ router.post('/operational', auth, requireOwner(), setOperational);
  * /api/v1/queues/unfinished:
  *   get:
  *     summary: Antrean tanggal lalu yang belum diselesaikan (Admin, SuperAdmin)
- *     description: Antrean berstatus Menunggu, Dipanggil, atau Dilayani dari tanggal sebelum hari ini. Tidak dibatalkan otomatis; admin menyelesaikan atau membatalkannya lewat PATCH status.
+ *     description: Antrean Menunggu, Dipanggil, atau Dilayani dari tanggal lalu. Admin dapat membatalkan booking atau menggantinya dengan walk-in hari ini.
  *     tags: [Queues]
  *     security:
  *       - bearerAuth: []
@@ -306,8 +348,9 @@ router.get('/export', auth, requireRole('Admin', 'SuperAdmin'), exportQueues);
  *     summary: Ubah status antrean (Admin, SuperAdmin)
  *     description: >
  *       panggil (Menunggu ke Dipanggil), konfirmasi (Dipanggil ke Dilayani), selesai (Dilayani ke Selesai),
- *       skip (pindah ke belakang antrean hari itu), batal. Panggil dan skip hanya untuk antrean hari ini,
- *       dan hanya satu antrean boleh berstatus Dilayani pada satu waktu.
+ *       skip (pindah ke belakang antrean hari itu), batal. Skip hanya untuk antrean hari ini;
+ *       antrean tanggal lalu dapat diproses bertahap oleh Admin.
+ *       Hanya satu antrean boleh berstatus Dilayani pada satu waktu untuk tanggal dan cabang yang sama.
  *     tags: [Queues]
  *     security:
  *       - bearerAuth: []

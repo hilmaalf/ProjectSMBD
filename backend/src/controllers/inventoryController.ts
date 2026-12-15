@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import pool, { withTx } from '../config/db';
+import crypto from 'crypto';
+import pool, { withTx, isUniqueError } from '../config/db';
 import {
   idParamSchema,
   listInventoryQuerySchema,
@@ -15,10 +16,9 @@ const actorOf = (req: Request) => ({
 });
 
 const INVENTORY_SELECT = `
-  SELECT inventaris_id AS id, nama_barang, kategori, kondisi, satuan, jumlah
-  FROM inventaris`;
+  SELECT inventaris_id AS id, nama_barang, kategori, kondisi, satuan, CAST(jumlah AS INT) AS jumlah
+  FROM dbo.inventaris`;
 
-// GET /inventories  (Admin, SuperAdmin)
 export const listInventory = async (req: Request, res: Response): Promise<void> => {
   const q = listInventoryQuerySchema.safeParse(req.query);
   if (!q.success) {
@@ -40,7 +40,7 @@ export const listInventory = async (req: Request, res: Response): Promise<void> 
   }
   if (search) {
     params.push(`%${search}%`);
-    conditions.push(`(nama_barang ILIKE $${params.length} OR kategori ILIKE $${params.length})`);
+    conditions.push(`(nama_barang LIKE $${params.length} OR kategori LIKE $${params.length})`);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -54,7 +54,6 @@ export const listInventory = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-// POST /inventories  (Admin, SuperAdmin)
 export const createInventory = async (req: Request, res: Response): Promise<void> => {
   const body = createInventorySchema.safeParse(req.body);
   if (!body.success) {
@@ -63,21 +62,23 @@ export const createInventory = async (req: Request, res: Response): Promise<void
   }
 
   const { nama_barang, kategori, kondisi, satuan, jumlah } = body.data;
+  const adminId = req.user?.role === 'Admin' ? req.user.id : null;
+  const newId = crypto.randomUUID();
 
   try {
     const created = await withTx(actorOf(req), async (c) => {
-      const ins = await c.query(
-        `INSERT INTO inventaris (nama_barang, kategori, kondisi, satuan, jumlah)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING inventaris_id AS id, nama_barang, kategori, kondisi, satuan, jumlah`,
-        [nama_barang, kategori, kondisi, satuan, jumlah]
+      await c.query(
+        `INSERT INTO dbo.inventaris (inventaris_id, admin_id, nama_barang, kategori, kondisi, satuan, jumlah)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [newId, adminId, nama_barang, kategori, kondisi, satuan, jumlah]
       );
+      const ins = await c.query(`${INVENTORY_SELECT} WHERE inventaris_id = $1`, [newId]);
       return ins.rows[0];
     });
 
     res.status(201).json({ message: 'Barang inventaris berhasil ditambahkan', data: created });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nama barang sudah terdaftar' });
       return;
     }
@@ -86,7 +87,6 @@ export const createInventory = async (req: Request, res: Response): Promise<void
   }
 };
 
-// PATCH /inventories/:id  (Admin, SuperAdmin)
 export const updateInventory = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -111,17 +111,23 @@ export const updateInventory = async (req: Request, res: Response): Promise<void
     }
   });
 
+  if (sets.length === 0) {
+    res.status(400).json({ message: 'Tidak ada data yang diubah' });
+    return;
+  }
+
   params.push(id.data.id);
 
   try {
     const updated = await withTx(actorOf(req), async (c) => {
-      const r = await c.query(
-        `UPDATE inventaris
+      const upd = await c.query(
+        `UPDATE dbo.inventaris
          SET ${sets.join(', ')}
-         WHERE inventaris_id = $${params.length}
-         RETURNING inventaris_id AS id, nama_barang, kategori, kondisi, satuan, jumlah`,
+         WHERE inventaris_id = $${params.length}`,
         params
       );
+      if (upd.rowCount === 0) return null;
+      const r = await c.query(`${INVENTORY_SELECT} WHERE inventaris_id = $1`, [id.data.id]);
       return r.rows[0] ?? null;
     });
 
@@ -132,7 +138,7 @@ export const updateInventory = async (req: Request, res: Response): Promise<void
 
     res.json({ message: 'Data inventaris diperbarui', data: updated });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nama barang sudah terdaftar' });
       return;
     }
@@ -141,7 +147,6 @@ export const updateInventory = async (req: Request, res: Response): Promise<void
   }
 };
 
-// DELETE /inventories/:id  (Admin, SuperAdmin)
 export const deleteInventory = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -151,13 +156,14 @@ export const deleteInventory = async (req: Request, res: Response): Promise<void
 
   try {
     const deleted = await withTx(actorOf(req), async (c) => {
-      const r = await c.query(
-        `DELETE FROM inventaris
-         WHERE inventaris_id = $1
-         RETURNING inventaris_id AS id, nama_barang`,
-        [id.data.id]
-      );
-      return r.rows[0] ?? null;
+      const existing = (
+        await c.query('SELECT inventaris_id AS id, nama_barang FROM dbo.inventaris WHERE inventaris_id = $1', [
+          id.data.id,
+        ])
+      ).rows[0];
+      if (!existing) return null;
+      await c.query('DELETE FROM dbo.inventaris WHERE inventaris_id = $1', [id.data.id]);
+      return existing;
     });
 
     if (!deleted) {

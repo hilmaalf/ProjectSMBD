@@ -40,7 +40,7 @@ router.get('/', requireRole('Admin', 'SuperAdmin'), listInventory);
  * @openapi
  * /api/v1/inventaris:
  *   post:
- *     summary: Tambah barang inventaris baru (Admin, SuperAdmin)
+ *     summary: Tambah barang inventaris baru (Admin)
  *     tags: [Inventories]
  *     security:
  *       - bearerAuth: []
@@ -60,6 +60,12 @@ router.get('/', requireRole('Admin', 'SuperAdmin'), listInventory);
  *     responses:
  *       201:
  *         description: Barang berhasil ditambahkan
+ *       400:
+ *         description: Input tidak valid
+ *       401:
+ *         description: Belum login
+ *       403:
+ *         description: Bukan Admin
  *       409:
  *         description: Nama barang sudah terdaftar
  */
@@ -69,7 +75,7 @@ router.post('/', requireRole('Admin'), createInventory);
  * @openapi
  * /api/v1/inventaris/{id}:
  *   patch:
- *     summary: Edit barang atau stok inventaris (Admin, SuperAdmin)
+ *     summary: Edit barang atau stok inventaris (Admin)
  *     tags: [Inventories]
  *     security:
  *       - bearerAuth: []
@@ -78,11 +84,32 @@ router.post('/', requireRole('Admin'), createInventory);
  *         name: id
  *         required: true
  *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             minProperties: 1
+ *             properties:
+ *               nama_barang: { type: string, minLength: 2, maxLength: 100 }
+ *               kategori: { type: string, minLength: 2, maxLength: 255 }
+ *               kondisi: { type: string, enum: [Baik, Rusak, Perlu Ganti] }
+ *               satuan: { type: string, minLength: 1, maxLength: 20 }
+ *               jumlah: { type: integer, minimum: 0 }
  *     responses:
  *       200:
  *         description: Data inventaris diperbarui
+ *       400:
+ *         description: ID atau input tidak valid
+ *       401:
+ *         description: Belum login
+ *       403:
+ *         description: Bukan Admin
  *       404:
  *         description: Barang tidak ditemukan
+ *       409:
+ *         description: Nama barang sudah terdaftar
  */
 router.patch('/:id', requireRole('Admin'), updateInventory);
 
@@ -90,7 +117,7 @@ router.patch('/:id', requireRole('Admin'), updateInventory);
  * @openapi
  * /api/v1/inventaris/{id}:
  *   delete:
- *     summary: Hapus barang inventaris (Admin, SuperAdmin)
+ *     summary: Hapus barang inventaris (Admin)
  *     tags: [Inventories]
  *     security:
  *       - bearerAuth: []
@@ -102,6 +129,12 @@ router.patch('/:id', requireRole('Admin'), updateInventory);
  *     responses:
  *       200:
  *         description: Barang dihapus
+ *       400:
+ *         description: ID tidak valid
+ *       401:
+ *         description: Belum login
+ *       403:
+ *         description: Bukan Admin
  *       404:
  *         description: Barang tidak ditemukan
  */

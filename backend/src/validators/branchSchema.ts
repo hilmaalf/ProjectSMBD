@@ -10,7 +10,7 @@ const phoneOptional = z
   .transform((v) => (v ? normalizePhone(v) : ''))
   .refine((v) => !v || /^628\d{8,12}$/.test(v), 'Nomor WhatsApp tidak valid (contoh: 081234567890)');
 
-export const idParamSchema = z.object({ id: z.string().uuid('ID cabang tidak valid') });
+export const idParamSchema = z.object({ id: z.guid('ID cabang tidak valid') });
 
 export const createBranchSchema = z
   .object({

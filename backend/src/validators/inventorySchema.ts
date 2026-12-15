@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const idParamSchema = z.object({
-  id: z.string().uuid('ID inventaris tidak valid'),
+  id: z.guid('ID inventaris tidak valid'),
 });
 
 export const kondisiEnum = z.enum(['Baik', 'Rusak', 'Perlu Ganti'], {

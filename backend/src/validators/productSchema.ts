@@ -2,9 +2,21 @@ import { z } from 'zod';
 
 const CATEGORIES = ['styling', 'care', 'tools'] as const;
 const ORDER_STATUSES = ['pending', 'selesai', 'dibatalkan'] as const;
+const productImageSchema = z
+  .string({ error: 'Foto produk wajib diisi' })
+  .trim()
+  .min(1, 'Foto produk wajib diisi')
+  .max(900_000, 'Ukuran foto produk terlalu besar')
+  .refine(
+    (value) =>
+      /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value) ||
+      /^https?:\/\/\S+$/i.test(value) ||
+      /^\/images\/products\/[^?#]+$/i.test(value),
+    'Foto harus berupa upload gambar atau URL/path gambar yang valid'
+  );
 
 export const idParamSchema = z.object({
-  id: z.string().uuid('ID tidak valid'),
+  id: z.guid('ID tidak valid'),
 });
 
 export const createProductSchema = z.object({
@@ -15,7 +27,7 @@ export const createProductSchema = z.object({
   harga_jual: z.coerce.number().int('Harga jual harus bilangan bulat').min(1, 'Harga jual minimal Rp 1'),
   stok: z.coerce.number().int('Stok harus bilangan bulat').min(0, 'Stok tidak boleh negatif'),
   satuan: z.string().trim().min(1).max(30).optional().default('Pcs'),
-  image_url: z.string().trim().max(500).optional().default(''),
+  image_url: productImageSchema,
   is_active: z.boolean().optional(),
   tersedia: z.boolean().optional(),
 });
@@ -27,7 +39,7 @@ export const updateProductSchema = createProductSchema
   });
 
 export const createOrderSchema = z.object({
-  product_id: z.string().uuid('ID produk tidak valid'),
+  product_id: z.guid('ID produk tidak valid'),
   qty: z.coerce.number().int('Jumlah harus bilangan bulat').min(1, 'Jumlah pesanan minimal 1'),
 });
 

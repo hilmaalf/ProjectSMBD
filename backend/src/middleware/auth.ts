@@ -6,16 +6,14 @@ import { SESSION_COOKIE } from '../config/cookie';
 export type Role = 'User' | 'Admin' | 'SuperAdmin';
 
 export interface AuthUser {
-  id: string; // UUID
+  id: string;
   email: string;
   role: Role;
   isOwner: boolean;
 }
 
-// Isi token: data akun ditambah iat (waktu terbit, detik) yang dibuat otomatis oleh jsonwebtoken
 type TokenPayload = Partial<AuthUser> & { iat?: number };
 
-// Menambahkan properti `user` ke tipe Request milik Express
 declare global {
   namespace Express {
     interface Request {
@@ -24,17 +22,24 @@ declare global {
   }
 }
 
-// Akun harus masih ada dan aktif, DAN token harus terbit setelah password terakhir diganti.
-// Dengan begitu token lama otomatis tidak berlaku setelah password diubah atau direset.
-// Toleransi 1 detik karena kolom password_changed_at dibulatkan ke detik.
-// $1 = id akun, $2 = iat token
+// Akun harus masih aktif dan token terbit setelah password terakhir diganti.
+// password_changed_at disimpan dalam WIB (UTC+7), sedangkan JWT iat adalah detik epoch UTC.
 const ACTIVE_SQL: Record<Role, string> = {
-  SuperAdmin: `SELECT FALSE AS is_owner FROM super_admin WHERE super_admin_id = $1 AND is_active
-               AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
-  Admin: `SELECT COALESCE(is_owner, FALSE) AS is_owner FROM admin WHERE admin_id = $1 AND is_active
-          AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
-  User: `SELECT FALSE AS is_owner FROM users WHERE user_id = $1 AND is_active
-         AND (password_changed_at AT TIME ZONE 'Asia/Jakarta') <= to_timestamp($2::double precision) + interval '1 second'`,
+  SuperAdmin: `SELECT CAST(0 AS BIT) AS is_owner
+               FROM dbo.super_admin
+               WHERE super_admin_id = $1 AND is_active = 1
+                 AND (password_changed_at IS NULL
+                      OR DATEADD(HOUR, -7, password_changed_at) <= DATEADD(SECOND, $2 + 1, CAST('1970-01-01' AS DATETIME2(0))))`,
+  Admin: `SELECT COALESCE(is_owner, CAST(0 AS BIT)) AS is_owner
+          FROM dbo.admin
+          WHERE admin_id = $1 AND is_active = 1
+            AND (password_changed_at IS NULL
+                 OR DATEADD(HOUR, -7, password_changed_at) <= DATEADD(SECOND, $2 + 1, CAST('1970-01-01' AS DATETIME2(0))))`,
+  User: `SELECT CAST(0 AS BIT) AS is_owner
+         FROM dbo.users
+         WHERE user_id = $1 AND is_active = 1
+           AND (password_changed_at IS NULL
+                OR DATEADD(HOUR, -7, password_changed_at) <= DATEADD(SECOND, $2 + 1, CAST('1970-01-01' AS DATETIME2(0))))`,
 };
 
 export default async function auth(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -59,15 +64,15 @@ export default async function auth(req: Request, res: Response, next: NextFuncti
     return;
   }
 
-  const sql = payload.role ? ACTIVE_SQL[payload.role] : undefined;
-  if (!payload.id || !payload.email || !payload.role || !payload.iat || !sql) {
+  const sqlQuery = payload.role ? ACTIVE_SQL[payload.role] : undefined;
+  if (!payload.id || !payload.email || !payload.role || !payload.iat || !sqlQuery) {
     res.status(401).json({ message: 'Token tidak valid' });
     return;
   }
 
   let isOwner = false;
   try {
-    const r = await pool.query(sql, [payload.id, payload.iat]);
+    const r = await pool.query(sqlQuery, [payload.id, payload.iat]);
     if (r.rows.length === 0) {
       res.status(401).json({ message: 'Akun tidak ditemukan, nonaktif, atau sesi sudah berakhir. Silakan login ulang' });
       return;
@@ -83,7 +88,6 @@ export default async function auth(req: Request, res: Response, next: NextFuncti
   next();
 }
 
-// Dipasang SETELAH auth. Contoh: router.post('/', auth, requireRole('User'), handler)
 export function requireRole(...roles: Role[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.role)) {
@@ -94,7 +98,6 @@ export function requireRole(...roles: Role[]) {
   };
 }
 
-// Khusus akun paten Owner (Admin dengan is_owner = TRUE)
 export function requireOwner() {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user || req.user.role !== 'Admin' || !req.user.isOwner) {
@@ -105,7 +108,6 @@ export function requireOwner() {
   };
 }
 
-// SuperAdmin (Developer) atau Owner (Admin paten) untuk pengelolaan akun admin/staff
 export function requireAdminManager() {
   return (req: Request, res: Response, next: NextFunction): void => {
     const isSuperAdmin = req.user?.role === 'SuperAdmin';
@@ -127,9 +129,9 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
   if (token && secret) {
     try {
       const p = jwt.verify(token, secret, { algorithms: ['HS256'] }) as TokenPayload;
-      const sql = p.role ? ACTIVE_SQL[p.role] : undefined;
-      if (p.id && p.email && p.role && p.iat && sql) {
-        const r = await pool.query(sql, [p.id, p.iat]);
+      const sqlQuery = p.role ? ACTIVE_SQL[p.role] : undefined;
+      if (p.id && p.email && p.role && p.iat && sqlQuery) {
+        const r = await pool.query(sqlQuery, [p.id, p.iat]);
         if (r.rows.length > 0) {
           req.user = { id: p.id, email: p.email, role: p.role, isOwner: Boolean(r.rows[0]?.is_owner) };
         }

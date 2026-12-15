@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const idParamSchema = z.object({ id: z.string().uuid('ID treatment tidak valid') });
+export const idParamSchema = z.object({ id: z.guid('ID treatment tidak valid') });
 
 // is_active hanya berlaku untuk Admin dan SuperAdmin. Pengunjung dan customer selalu melihat layanan aktif.
 export const listTreatmentsQuerySchema = z.object({

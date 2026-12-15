@@ -1,7 +1,7 @@
 const isProd = process.env.NODE_ENV === 'production';
 
 // Wajib di semua mode
-const ALWAYS = ['DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];
+const ALWAYS = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];
 
 // Tambahan wajib hanya di produksi
 const PRODUCTION_ONLY = [
@@ -34,7 +34,6 @@ export function validateEnv(): void {
       problems.push('TURNSTILE_SECRET_KEY masih kunci uji Cloudflare, ganti dengan kunci asli');
     }
 
-    // Alamat frontend: dipakai untuk CORS dan untuk link di email
     const alamat = [get('FRONTEND_URL'), ...get('CORS_ORIGINS').split(',').map((s) => s.trim())].filter(Boolean);
     for (const a of alamat) {
       if (!a.startsWith('https://')) problems.push(`Alamat "${a}" harus diawali https:// di produksi`);

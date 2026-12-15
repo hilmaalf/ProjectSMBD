@@ -1,6 +1,30 @@
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { resolveProductImage } from '../../lib/produkImage';
+
+function getOrderErrorMessage(error: unknown): string {
+  if (!axios.isAxiosError<{ message?: string }>(error)) {
+    return 'Terjadi kesalahan saat mengirim pesanan.';
+  }
+
+  const { response, code } = error;
+  if (response?.status === 401) {
+    return 'Silakan login dengan akun Customer terlebih dahulu untuk memesan produk.';
+  }
+  if (response?.status === 403) {
+    return 'Khusus akun Customer yang dapat memesan produk. Silakan login menggunakan akun Customer.';
+  }
+  if (typeof response?.data?.message === 'string' && response.data.message.trim()) {
+    return response.data.message;
+  }
+  if (!response) {
+    return code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+      ? 'Server terlalu lama merespons. Periksa riwayat pesanan sebelum mencoba lagi.'
+      : 'Tidak dapat terhubung ke server. Pastikan backend aktif, lalu coba lagi.';
+  }
+  return `Server gagal memproses pesanan (HTTP ${response.status}). Silakan hubungi admin.`;
+}
 
 type ProductCategory = 'styling' | 'care' | 'tools';
 
@@ -74,7 +98,7 @@ export default function CustomerShopView() {
       try {
         const res = await api.get<{ data: ProductDto[] }>('/products');
         if (!active) return;
-        setProducts((res.data?.data || []).map(mapDtoToProduct));
+        setProducts((res.data?.data || []).map(mapDtoToProduct).filter((product) => product.imageUrl));
       } catch (err) {
         console.error('Failed to load products:', err);
       } finally {
@@ -154,22 +178,9 @@ export default function CustomerShopView() {
       setTimeout(() => {
         setOrderToast(null);
       }, 4000);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const message =
-        status === 401
-          ? 'Silakan login dengan akun Customer terlebih dahulu untuk memesan produk.'
-          : status === 403
-          ? 'Khusus akun Customer yang dapat memesan produk. Silakan login menggunakan akun Customer.'
-          : err?.response?.data?.message || 'Gagal membuat pesanan produk. Silakan coba lagi.';
+    } catch (err: unknown) {
+      const message = getOrderErrorMessage(err);
       setOrderError(message);
-      setErrorToast({
-        name: confirmProduct.name,
-        message,
-      });
-      setTimeout(() => {
-        setErrorToast(null);
-      }, 4000);
     } finally {
       setSubmittingOrder(false);
     }
@@ -229,7 +240,7 @@ export default function CustomerShopView() {
               PRODUK
             </h1>
             <p className="font-body text-xs sm:text-sm font-medium text-slate-700 max-w-2xl leading-relaxed">
-              Pesan produk perawatan rambut &amp; styling resmi Studio Cukur. Pembayaran cash/QRIS langsung di studio.
+              Pesan produk perawatan rambut &amp; styling resmi Studio Cukur. Pembayaran cash/QRIS langsung di studio. Pemesanan reseller dilakukan dengan menghubungi kontak terlebih dahulu. Silakan pilih kategori produk untuk melihat daftar produk resmi Studio Cukur.
             </p>
           </div>
 
@@ -354,17 +365,15 @@ export default function CustomerShopView() {
                   <button
                     type="button"
                     onClick={() => handleOrder(p)}
-                    className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1.5 shadow-sm hover:scale-[1.03] active:scale-95 transition-all duration-200 cursor-pointer text-[10px] sm:text-xs font-headline uppercase tracking-wider font-bold ${
-                      p.stock > 0
-                        ? 'bg-white text-neutral-900 hover:bg-slate-200'
-                        : 'bg-[#1d2634] hover:bg-[#253245] border border-[#7b92ad]/40 text-[#9cb4cc] hover:text-white'
-                    }`}
+                    className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1.5 shadow-sm hover:scale-[1.03] active:scale-95 transition-all duration-200 cursor-pointer text-[10px] sm:text-xs font-headline uppercase tracking-wider font-bold ${p.stock > 0
+                      ? 'bg-white text-neutral-900 hover:bg-slate-200'
+                      : 'bg-[#1d2634] hover:bg-[#253245] border border-[#7b92ad]/40 text-[#9cb4cc] hover:text-white'
+                      }`}
                     title={p.stock > 0 ? 'Pesan produk' : 'Cek ketersediaan produk'}
                   >
                     <span
-                      className={`material-symbols-outlined text-sm font-bold ${
-                        p.stock > 0 ? 'text-neutral-900' : 'text-[#9cb4cc]'
-                      }`}
+                      className={`material-symbols-outlined text-sm font-bold ${p.stock > 0 ? 'text-neutral-900' : 'text-[#9cb4cc]'
+                        }`}
                     >
                       shopping_bag
                     </span>

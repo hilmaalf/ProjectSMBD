@@ -36,7 +36,10 @@ export default function ProductSection({ onOrderClick }: { onOrderClick?: () => 
       .get<{ data: ProductDto[] }>('/products')
       .then((res) => {
         if (!active) return;
-        setProducts(Array.isArray(res.data?.data) ? res.data.data : []);
+        const productsWithImages = (Array.isArray(res.data?.data) ? res.data.data : []).filter((product) =>
+          resolveProductImage(product.nama_barang, product.image_url)
+        );
+        setProducts(productsWithImages);
       })
       .catch((err: any) => {
         if (!active) return;
@@ -109,7 +112,7 @@ export default function ProductSection({ onOrderClick }: { onOrderClick?: () => 
           </div>
         ) : products.length === 0 ? (
           <div className="metallic-glass rounded-xl sm:rounded-2xl p-8 text-center text-slate-300 text-sm">
-            Belum ada produk tersedia di database.
+            Belum ada produk bergambar yang tersedia di katalog.
           </div>
         ) : (
           <Reveal>

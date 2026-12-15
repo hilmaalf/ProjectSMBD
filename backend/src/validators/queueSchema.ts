@@ -11,18 +11,18 @@ const dateField = z
 
 export const dateQuerySchema = z.object({
   tanggal: dateField.optional(),
-  branch_id: z.string().uuid('branch_id tidak valid').optional(),
+  branch_id: z.guid('branch_id tidak valid').optional(),
 });
 
 export const createQueueSchema = z.object({
-  treatment_id: z.string().uuid('treatment_id tidak valid'),
+  treatment_id: z.guid('treatment_id tidak valid'),
   tanggal: dateField,
   blok: z.number().int('blok harus bilangan bulat').min(1, 'blok minimal 1'),
-  branch_id: z.string().uuid('branch_id tidak valid').optional(),
-  barber_id: z.string().uuid('barber_id tidak valid').nullable().optional(),
+  branch_id: z.guid('branch_id tidak valid').optional(),
+  barber_id: z.guid('barber_id tidak valid').nullable().optional(),
 });
 
-export const idParamSchema = z.object({ id: z.string().uuid('ID antrean tidak valid') });
+export const idParamSchema = z.object({ id: z.guid('ID antrean tidak valid') });
 
 // ---------- Sisi admin (cicilan 3B) ----------
 const AKSI = ['panggil', 'konfirmasi', 'selesai', 'skip', 'batal'];
@@ -32,10 +32,10 @@ export const manualQueueSchema = z
   .object({
     tanggal: dateField,
     blok: z.number().int('blok harus bilangan bulat').min(1, 'blok minimal 1'),
-    treatment_id: z.string().uuid('treatment_id tidak valid'),
-    branch_id: z.string().uuid('branch_id tidak valid').optional(),
-    barber_id: z.string().uuid('barber_id tidak valid').nullable().optional(),
-    customer_id: z.string().uuid('customer_id tidak valid').optional(),
+    treatment_id: z.guid('treatment_id tidak valid'),
+    branch_id: z.guid('branch_id tidak valid').optional(),
+    barber_id: z.guid('barber_id tidak valid').nullable().optional(),
+    customer_id: z.guid('customer_id tidak valid').optional(),
     nama: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100, 'Nama maksimal 100 karakter').optional(),
     no_whatsapp: z
       .string()

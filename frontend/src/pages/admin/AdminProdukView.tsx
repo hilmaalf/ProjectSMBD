@@ -691,6 +691,11 @@ export default function AdminProdukView() {
                               <span className="font-headline font-bold text-sm text-white group-hover/row:text-[#a7c9f8] transition-colors">
                                 {p.nama_barang}
                               </span>
+                              {!productImage && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[9px] font-headline font-black uppercase text-amber-200">
+                                  FOTO BELUM ADA
+                                </span>
+                              )}
                               {p.is_active === false && (
                                 <span className="px-2 py-0.5 rounded-full bg-slate-700/80 border border-white/15 text-[9px] font-headline font-black uppercase text-slate-300">
                                   NONAKTIF
@@ -1233,6 +1238,9 @@ export default function AdminProdukView() {
                 <label className="block font-headline text-[11px] uppercase tracking-wider text-slate-300 font-bold mb-1.5">
                   FOTO PRODUK *
                 </label>
+                <p className="mb-2 text-[11px] leading-relaxed text-slate-400">
+                  Foto wajib diisi. Upload JPG, PNG, atau WEBP (maks. 5 MB); produk tanpa foto tidak ditampilkan di katalog pelanggan.
+                </p>
                 <div className="flex items-center gap-2.5">
                   {form.image_url ? (
                     <div className="w-11 h-11 rounded-xl bg-white border border-white/15 p-1 flex items-center justify-center shrink-0">

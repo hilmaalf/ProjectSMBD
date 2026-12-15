@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import pool, { withTx } from '../config/db';
+import crypto from 'crypto';
+import pool, { withTx, isUniqueError } from '../config/db';
 import {
   idParamSchema,
   listTreatmentsQuerySchema,
@@ -15,12 +16,15 @@ const actorOf = (req: Request) => ({
   ip: req.ip ?? '0.0.0.0',
 });
 
-// jumlah_blok sama dengan hitungan di sp_assign_queue: CEIL(durasi / menit per blok).
-// Bernilai NULL kalau setting_operasional belum diisi.
 const TREATMENT_SQL = `
-  SELECT t.treatment_id AS id, t.nama_treatment, t.deskripsi, t.harga, t.durasi, t.is_active,
-         CEIL(t.durasi::numeric / NULLIF(fn_block_minutes(), 0))::int AS jumlah_blok
-  FROM treatments t`;
+  SELECT t.treatment_id AS id,
+         t.nama_treatment,
+         t.deskripsi,
+         CAST(t.harga AS INT) AS harga,
+         CAST(t.durasi AS INT) AS durasi,
+         t.is_active,
+         CAST(CEILING(CAST(t.durasi AS FLOAT) / NULLIF(dbo.fn_block_minutes(), 0)) AS INT) AS jumlah_blok
+  FROM dbo.treatment t`;
 
 interface TreatmentRow {
   id: string;
@@ -32,15 +36,13 @@ interface TreatmentRow {
   jumlah_blok: number | null;
 }
 
-// Semua treatment aktif bisa langsung dipesan customer
 const toDto = ({ is_active, jumlah_blok, ...rest }: TreatmentRow, staff: boolean) => ({
   ...rest,
   jumlah_blok,
   perlu_konsultasi: false,
-  ...(staff ? { is_active } : {}),
+  ...(staff ? { is_active: Boolean(is_active) } : {}),
 });
 
-// GET /treatments  (publik; Admin dan SuperAdmin bisa memfilter lewat ?is_active=true|false|all)
 export const listTreatments = async (req: Request, res: Response): Promise<void> => {
   const q = listTreatmentsQuerySchema.safeParse(req.query);
   if (!q.success) {
@@ -51,7 +53,7 @@ export const listTreatments = async (req: Request, res: Response): Promise<void>
   const filter = staff ? q.data.is_active ?? 'true' : 'true';
 
   try {
-    const where = filter === 'all' ? '' : `WHERE t.is_active = ${filter === 'true' ? 'TRUE' : 'FALSE'}`;
+    const where = filter === 'all' ? '' : `WHERE t.is_active = ${filter === 'true' ? '1' : '0'}`;
     const r = await pool.query<TreatmentRow>(`${TREATMENT_SQL} ${where} ORDER BY t.harga, t.nama_treatment`);
     res.json({ data: r.rows.map((row) => toDto(row, staff)) });
   } catch (err) {
@@ -60,7 +62,6 @@ export const listTreatments = async (req: Request, res: Response): Promise<void>
   }
 };
 
-// POST /treatments  (Admin, SuperAdmin)
 export const createTreatment = async (req: Request, res: Response): Promise<void> => {
   const body = createTreatmentSchema.safeParse(req.body);
   if (!body.success) {
@@ -68,22 +69,22 @@ export const createTreatment = async (req: Request, res: Response): Promise<void
     return;
   }
   const { nama_treatment, deskripsi, harga, durasi } = body.data;
+  const newId = crypto.randomUUID();
 
   try {
     const created = await withTx(actorOf(req), async (c) => {
-      const ins = await c.query(
-        `INSERT INTO treatments (nama_treatment, deskripsi, harga, durasi)
-         VALUES ($1, $2, $3, $4)
-         RETURNING treatment_id`,
-        [nama_treatment, deskripsi, harga, durasi]
+      await c.query(
+        `INSERT INTO dbo.treatment (treatment_id, nama_treatment, deskripsi, harga, durasi)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [newId, nama_treatment, deskripsi, harga, durasi]
       );
-      const d = await c.query<TreatmentRow>(`${TREATMENT_SQL} WHERE t.treatment_id = $1`, [ins.rows[0].treatment_id]);
+      const d = await c.query<TreatmentRow>(`${TREATMENT_SQL} WHERE t.treatment_id = $1`, [newId]);
       return d.rows[0];
     });
 
     res.status(201).json({ message: 'Treatment berhasil ditambahkan', data: toDto(created, true) });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nama treatment sudah dipakai' });
       return;
     }
@@ -92,7 +93,6 @@ export const createTreatment = async (req: Request, res: Response): Promise<void
   }
 };
 
-// PATCH /treatments/:id  (Admin, SuperAdmin) - ubah nama, deskripsi, harga, durasi, atau status aktif
 export const updateTreatment = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -109,17 +109,16 @@ export const updateTreatment = async (req: Request, res: Response): Promise<void
   try {
     const updated = await withTx(actorOf(req), async (c) => {
       const upd = await c.query(
-        `UPDATE treatments
+        `UPDATE dbo.treatment
          SET nama_treatment = COALESCE($2, nama_treatment),
              deskripsi      = COALESCE($3, deskripsi),
              harga          = COALESCE($4, harga),
              durasi         = COALESCE($5, durasi),
              is_active      = COALESCE($6, is_active)
-         WHERE treatment_id = $1
-         RETURNING treatment_id`,
+         WHERE treatment_id = $1`,
         [id.data.id, nama_treatment ?? null, deskripsi ?? null, harga ?? null, durasi ?? null, is_active ?? null]
       );
-      if (upd.rows.length === 0) return null;
+      if (upd.rowCount === 0) return null;
       const d = await c.query<TreatmentRow>(`${TREATMENT_SQL} WHERE t.treatment_id = $1`, [id.data.id]);
       return d.rows[0];
     });
@@ -130,7 +129,7 @@ export const updateTreatment = async (req: Request, res: Response): Promise<void
     }
     res.json({ message: 'Treatment berhasil diperbarui', data: toDto(updated, true) });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nama treatment sudah dipakai' });
       return;
     }

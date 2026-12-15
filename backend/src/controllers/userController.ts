@@ -1,7 +1,14 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import pool, { withTx } from '../config/db';
-import {idParamSchema,listUsersQuerySchema,updateProfileSchema,setStatusSchema,deleteAccountSchema,transactionsQuerySchema} from '../validators/userSchema';
+import pool, { withTx, isUniqueError } from '../config/db';
+import {
+  idParamSchema,
+  listUsersQuerySchema,
+  updateProfileSchema,
+  setStatusSchema,
+  deleteAccountSchema,
+  transactionsQuerySchema,
+} from '../validators/userSchema';
 
 const USER_FIELDS = 'user_id AS id, full_name, email, no_whatsapp, is_active, last_login, created_at';
 
@@ -16,8 +23,8 @@ export const listUsers = async (req: Request, res: Response): Promise<void> => {
   const where: string[] = [];
   const params: unknown[] = [];
   if (search) {
-    params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
-    where.push(`(full_name ILIKE $${params.length} OR email ILIKE $${params.length})`);
+    params.push(`%${search}%`);
+    where.push(`(full_name LIKE $${params.length} OR email LIKE $${params.length})`);
   }
   if (is_active !== undefined) {
     params.push(is_active === 'true');
@@ -26,13 +33,15 @@ export const listUsers = async (req: Request, res: Response): Promise<void> => {
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   try {
-    const total = Number((await pool.query(`SELECT COUNT(*) FROM users ${whereSql}`, params)).rows[0].count);
+    const total = Number(
+      (await pool.query(`SELECT COUNT(*) AS total FROM dbo.users ${whereSql}`, params)).rows[0]?.total ?? 0
+    );
     const rows = (
       await pool.query(
-        `SELECT ${USER_FIELDS} FROM users ${whereSql}
+        `SELECT ${USER_FIELDS} FROM dbo.users ${whereSql}
          ORDER BY created_at DESC, user_id
-         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-        [...params, limit, (page - 1) * limit]
+         OFFSET $${params.length + 1} ROWS FETCH NEXT $${params.length + 2} ROWS ONLY`,
+        [...params, (page - 1) * limit, limit]
       )
     ).rows;
 
@@ -46,7 +55,6 @@ export const listUsers = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// GET /users/:id  (Customer hanya dirinya sendiri, Admin dan SuperAdmin semua)
 export const getUser = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -59,7 +67,7 @@ export const getUser = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    const r = await pool.query(`SELECT ${USER_FIELDS} FROM users WHERE user_id = $1`, [id.data.id]);
+    const r = await pool.query(`SELECT ${USER_FIELDS} FROM dbo.users WHERE user_id = $1`, [id.data.id]);
     if (r.rows.length === 0) {
       res.status(404).json({ message: 'User tidak ditemukan' });
       return;
@@ -71,7 +79,6 @@ export const getUser = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-// PATCH /users/:id/profile  (Customer hanya dirinya sendiri, SuperAdmin semua)
 export const updateProfile = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -91,14 +98,14 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
   try {
     const actor = { id: req.user!.id, role: req.user!.role, email: req.user!.email, ip: req.ip ?? '0.0.0.0' };
     const updated = await withTx(actor, async (c) => {
-      const r = await c.query(
-        `UPDATE users
+      const upd = await c.query(
+        `UPDATE dbo.users
          SET full_name = COALESCE($2, full_name), no_whatsapp = COALESCE($3, no_whatsapp)
-         WHERE user_id = $1
-         RETURNING ${USER_FIELDS}`,
+         WHERE user_id = $1`,
         [id.data.id, body.data.full_name ?? null, body.data.no_whatsapp ?? null]
       );
-      return r.rows[0];
+      if (upd.rowCount === 0) return null;
+      return (await c.query(`SELECT ${USER_FIELDS} FROM dbo.users WHERE user_id = $1`, [id.data.id])).rows[0];
     });
 
     if (!updated) {
@@ -107,7 +114,7 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
     }
     res.json({ message: 'Profil berhasil diperbarui', data: updated });
   } catch (err: any) {
-    if (err?.code === '23505') {
+    if (isUniqueError(err)) {
       res.status(409).json({ message: 'Nomor WhatsApp sudah terdaftar' });
       return;
     }
@@ -116,7 +123,6 @@ export const updateProfile = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-// PATCH /users/:id/status  (SuperAdmin) - aktifkan atau nonaktifkan akun customer
 export const setUserStatus = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   const body = setStatusSchema.safeParse(req.body);
@@ -129,27 +135,21 @@ export const setUserStatus = async (req: Request, res: Response): Promise<void> 
     return;
   }
   const { is_active } = body.data;
+  const adminId = req.user?.role === 'Admin' ? req.user.id : null;
 
   try {
     const actor = { id: req.user!.id, role: req.user!.role, email: req.user!.email, ip: req.ip ?? '0.0.0.0' };
     const result = await withTx(actor, async (c) => {
-      const r = await c.query(
-        'UPDATE users SET is_active = $2 WHERE user_id = $1 RETURNING user_id AS id, full_name, email, is_active',
-        [id.data.id, is_active]
+      const spRes = await c.query(
+        'EXEC dbo.sp_set_user_status @user_id = $1, @is_active = $2, @admin_id = $3',
+        [id.data.id, is_active, adminId]
       );
-      if (r.rows.length === 0) return null;
-
-      // Saat dinonaktifkan, antrean yang belum dilayani ikut dibatalkan
-      let cancelled = 0;
-      if (!is_active) {
-        const q = await c.query(
-          `UPDATE bookings SET status = 'Batal', finished_at = now_wib()
-           WHERE customer_id = $1 AND status IN ('Menunggu', 'Dipanggil')`,
-          [id.data.id]
-        );
-        cancelled = q.rowCount ?? 0;
-      }
-      return { user: r.rows[0], cancelled };
+      const row = spRes.rows[0];
+      if (row?.result === 'NOT_FOUND') return null;
+      const user = (
+        await c.query('SELECT user_id AS id, full_name, email, is_active FROM dbo.users WHERE user_id = $1', [id.data.id])
+      ).rows[0];
+      return { user, cancelled: Number(row?.antrean_dibatalkan ?? 0) };
     });
 
     if (!result) {
@@ -166,8 +166,6 @@ export const setUserStatus = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-// DELETE /users/:id  (Customer, hanya akunnya sendiri)
-// Akun tidak dihapus dari tabel: riwayat antrean dan transaksi harus tetap utuh. Datanya dianonimkan.
 export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
@@ -185,8 +183,7 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
   }
 
   try {
-    // Konfirmasi password dulu
-    const u = await pool.query('SELECT password_hash FROM users WHERE user_id = $1 AND is_active', [id.data.id]);
+    const u = await pool.query('SELECT password_hash FROM dbo.users WHERE user_id = $1 AND is_active = 1', [id.data.id]);
     if (u.rows.length === 0) {
       res.status(404).json({ message: 'User tidak ditemukan' });
       return;
@@ -198,39 +195,10 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
 
     const actor = { id: req.user!.id, role: req.user!.role, email: req.user!.email, ip: req.ip ?? '0.0.0.0' };
     const result = await withTx(actor, async (c) => {
-      // Antrean yang sedang dilayani tidak bisa diputus di tengah jalan
-      const sedang = await c.query(
-        `SELECT 1 FROM bookings WHERE customer_id = $1 AND status = 'Dilayani' LIMIT 1`,
-        [id.data.id]
-      );
-      if (sedang.rows.length > 0) return 'DILAYANI' as const;
-
-      // Batalkan yang belum berjalan
-      const q = await c.query(
-        `UPDATE bookings SET status = 'Batal', finished_at = now_wib()
-         WHERE customer_id = $1 AND status IN ('Menunggu', 'Dipanggil')`,
-        [id.data.id]
-      );
-
-      // Matikan token reset password yang masih berlaku
-      await c.query(
-        'UPDATE password_resets SET used_at = now_wib() WHERE user_id = $1 AND used_at IS NULL',
-        [id.data.id]
-      );
-
-      // Anonimkan identitas dan nonaktifkan akun. Email dan WhatsApp diganti nilai unik
-      // supaya yang lama bisa dipakai mendaftar lagi (kolomnya UNIQUE).
-      await c.query(
-        `UPDATE users
-         SET full_name = 'Akun Dihapus',
-             email = 'hapus-' || user_id::text || '@dihapus.invalid',
-             no_whatsapp = 'x' || substr(replace(user_id::text, '-', ''), 1, 14),
-             password_hash = '!',
-             is_active = FALSE
-         WHERE user_id = $1`,
-        [id.data.id]
-      );
-      return { antrean: q.rowCount ?? 0 };
+      const spRes = await c.query('EXEC dbo.sp_delete_user_account @user_id = $1', [id.data.id]);
+      const row = spRes.rows[0];
+      if (row?.result === 'DILAYANI') return 'DILAYANI' as const;
+      return { antrean: Number(row?.antrean_dibatalkan ?? 0) };
     });
 
     if (result === 'DILAYANI') {
@@ -247,74 +215,75 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-// Riwayat layanan (bookings) dan pembelian produk (product_orders) milik satu customer.
 const ALL_TX_CTE = `
   WITH all_tx AS (
-    SELECT 'layanan'::text AS jenis,
+    SELECT 'layanan' AS jenis,
            b.booking_id AS id,
-           to_char((b.tanggal + b.jam_booking), 'YYYY-MM-DD HH24:MI') AS waktu,
-           (b.tanggal + b.jam_booking)::timestamp AS sort_ts,
-           b.status::text AS status,
-           b.harga::int AS nominal,
-           ('Q-' || lpad(b.queue_number::text, 3, '0'))::text AS nomor,
-           tr.nama_treatment::text AS treatment,
-           tr.durasi::int AS durasi,
-           b.branch_id,
-           br.nama_cabang::text AS nama_cabang,
-           b.barber_id,
-           bar.nama_kapster::text AS nama_kapster,
-           rv.review_id,
-           rv.rating::int AS review_rating,
-           rv.komentar::text AS review_komentar,
-           to_char(fn_block_start(b.blok_awal, b.branch_id), 'HH24:MI') AS jam_mulai,
-           to_char(fn_block_end(b.blok_awal + b.jumlah_blok - 1, b.branch_id), 'HH24:MI') AS jam_selesai,
-           NULL::text AS kategori,
-           NULL::int AS qty,
-           NULL::int AS harga_satuan,
-           NULL::text AS satuan,
-           NULL::text AS deskripsi_barang,
-           NULL::text AS confirmed_by_name,
-           NULL::text AS confirmed_by_role,
-           NULL::text AS confirmed_at
-    FROM bookings b
-    JOIN treatments tr ON tr.treatment_id = b.treatment_id
-    LEFT JOIN branches br ON br.branch_id = b.branch_id
-    LEFT JOIN barbers bar ON bar.barber_id = b.barber_id
-    LEFT JOIN reviews rv ON rv.booking_id = b.booking_id
-    WHERE b.customer_id = $1
+           CONVERT(VARCHAR(10), b.tanggal_booking, 23) + ' ' + CONVERT(VARCHAR(5), b.jam_booking, 108) AS waktu,
+           DATEADD(SECOND, DATEDIFF(SECOND, CAST('00:00:00' AS TIME), b.jam_booking), CAST(b.tanggal_booking AS DATETIME2(0))) AS sort_ts,
+           b.status,
+           CAST(b.harga AS INT) AS nominal,
+           dbo.fn_format_nomor_antrean(b.queue_number) AS nomor,
+           tr.nama_treatment AS treatment,
+           CAST(tr.durasi AS INT) AS durasi,
+           b.cabang_id AS branch_id,
+           c.nama_cabang,
+           b.karyawan_id AS barber_id,
+           k.nama_karyawan AS nama_kapster,
+           rv.review_id AS review_id,
+           CAST(rv.rating AS INT) AS review_rating,
+           rv.komentar AS review_komentar,
+           CONVERT(VARCHAR(5), dbo.fn_block_start(b.blok_waktu), 108) AS jam_mulai,
+           CONVERT(VARCHAR(5), dbo.fn_block_end(b.blok_waktu + b.jumlah_blok - 1), 108) AS jam_selesai,
+           CAST(NULL AS VARCHAR(100)) AS kategori,
+           CAST(NULL AS INT) AS qty,
+           CAST(NULL AS INT) AS harga_satuan,
+           CAST(NULL AS VARCHAR(30)) AS satuan,
+           CAST(NULL AS NVARCHAR(MAX)) AS deskripsi_barang,
+           CAST(NULL AS VARCHAR(100)) AS confirmed_by_name,
+           CAST(NULL AS VARCHAR(20)) AS confirmed_by_role,
+           CAST(NULL AS VARCHAR(20)) AS confirmed_at
+    FROM dbo.booking b
+    JOIN dbo.treatment tr ON tr.treatment_id = b.treatment_id
+    LEFT JOIN dbo.cabang c ON c.cabang_id = b.cabang_id
+    LEFT JOIN dbo.karyawan k ON k.karyawan_id = b.karyawan_id
+    LEFT JOIN dbo.review rv ON rv.booking_id = b.booking_id
+    WHERE b.user_id = $1
 
     UNION ALL
 
-    SELECT 'produk'::text AS jenis,
+    SELECT 'produk' AS jenis,
            po.order_id AS id,
-           to_char(po.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS waktu,
-           (po.created_at AT TIME ZONE 'Asia/Jakarta')::timestamp AS sort_ts,
-           po.status::text AS status,
-           po.total_harga::int AS nominal,
-           po.order_code::text AS nomor,
-           po.nama_barang::text AS treatment,
-           NULL::int AS durasi,
-           NULL::uuid AS branch_id,
-           NULL::text AS nama_cabang,
-           NULL::uuid AS barber_id,
-           NULL::text AS nama_kapster,
-           rv.review_id,
-           rv.rating::int AS review_rating,
-           rv.komentar::text AS review_komentar,
-           ''::text AS jam_mulai,
-           ''::text AS jam_selesai,
-           po.kategori::text AS kategori,
-           po.qty::int AS qty,
-           po.harga_satuan::int AS harga_satuan,
-           COALESCE(pr.satuan, 'Pcs')::text AS satuan,
-           COALESCE(pr.deskripsi_barang, '')::text AS deskripsi_barang,
-           COALESCE(po.confirmed_by_name, '')::text AS confirmed_by_name,
-           COALESCE(po.confirmed_by_role, '')::text AS confirmed_by_role,
-           to_char(po.confirmed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS confirmed_at
-    FROM product_orders po
-    LEFT JOIN products pr ON pr.product_id = po.product_id
-    LEFT JOIN reviews rv ON rv.order_id = po.order_id
-    WHERE po.user_id = $1
+           CONVERT(VARCHAR(16), po.created_date, 120) AS waktu,
+           po.created_date AS sort_ts,
+           po.status,
+           CAST(po.total_harga AS INT) AS nominal,
+           po.order_code AS nomor,
+           COALESCE(pr.nama_barang, '-') AS treatment,
+           CAST(NULL AS INT) AS durasi,
+           CAST(NULL AS UNIQUEIDENTIFIER) AS branch_id,
+           CAST(NULL AS VARCHAR(100)) AS nama_cabang,
+           CAST(NULL AS UNIQUEIDENTIFIER) AS barber_id,
+           CAST(NULL AS VARCHAR(100)) AS nama_kapster,
+           rv.review_id AS review_id,
+           CAST(rv.rating AS INT) AS review_rating,
+           rv.komentar AS review_komentar,
+           '' AS jam_mulai,
+           '' AS jam_selesai,
+           COALESCE(pr.kategori, 'Umum') AS kategori,
+           CAST(COALESCE(poi.qty, 1) AS INT) AS qty,
+           CAST(COALESCE(poi.harga_satuan, po.total_harga) AS INT) AS harga_satuan,
+           COALESCE(pr.satuan, 'Pcs') AS satuan,
+           COALESCE(pr.deskripsi_barang, '') AS deskripsi_barang,
+           COALESCE(a.full_name, '') AS confirmed_by_name,
+           CASE WHEN a.admin_id IS NULL THEN '' WHEN a.is_owner = 1 THEN 'Owner' ELSE 'Staff' END AS confirmed_by_role,
+           CASE WHEN po.confirmed_by IS NOT NULL THEN CONVERT(VARCHAR(16), po.updated_at, 120) ELSE NULL END AS confirmed_at
+    FROM dbo.pesanan_order po
+    LEFT JOIN dbo.pesanan_order_item poi ON poi.order_id = po.order_id
+    LEFT JOIN dbo.produk pr ON pr.produk_id = poi.product_id
+    LEFT JOIN dbo.admin a ON a.admin_id = po.confirmed_by
+    LEFT JOIN dbo.review rv ON rv.order_id = po.order_id
+    WHERE po.customer_id = $1
   )`;
 
 const TRANSACTIONS_SQL = `
@@ -325,35 +294,34 @@ const TRANSACTIONS_SQL = `
          jam_mulai, jam_selesai, kategori, qty, harga_satuan,
          satuan, deskripsi_barang, confirmed_by_name, confirmed_by_role, confirmed_at
   FROM all_tx
-  WHERE ($2::text = 'semua' OR jenis = $2::text)
-    AND ($3::text IS NULL OR lower(status) = lower($3::text))
+  WHERE ($2 = 'semua' OR jenis = $2)
+    AND ($3 IS NULL OR LOWER(status) = LOWER($3))
   ORDER BY sort_ts DESC, id
-  LIMIT $4 OFFSET $5`;
+  OFFSET $4 ROWS FETCH NEXT $5 ROWS ONLY`;
 
 const TRANSACTIONS_COUNT_SQL = `
   ${ALL_TX_CTE}
-  SELECT COUNT(*) FROM all_tx
-  WHERE ($2::text = 'semua' OR jenis = $2::text)
-    AND ($3::text IS NULL OR lower(status) = lower($3::text))`;
+  SELECT COUNT(*) AS total FROM all_tx
+  WHERE ($2 = 'semua' OR jenis = $2)
+    AND ($3 IS NULL OR LOWER(status) = LOWER($3))`;
 
 const TRANSACTIONS_SUMMARY_SQL = `
   ${ALL_TX_CTE}
-  SELECT COUNT(*) FILTER (WHERE lower(status) = 'selesai') AS total_kunjungan,
-         COUNT(*) FILTER (WHERE jenis = 'layanan' AND lower(status) = 'selesai') AS total_layanan,
-         COUNT(*) FILTER (WHERE jenis = 'produk' AND lower(status) <> 'dibatalkan') AS total_produk,
-         COALESCE(SUM(nominal) FILTER (WHERE lower(status) = 'selesai'), 0) AS total_pembayaran,
-         MAX(substr(waktu, 1, 10)) FILTER (WHERE lower(status) = 'selesai') AS kunjungan_terakhir
+  SELECT SUM(CASE WHEN LOWER(status) = 'selesai' THEN 1 ELSE 0 END) AS total_kunjungan,
+         SUM(CASE WHEN jenis = 'layanan' AND LOWER(status) = 'selesai' THEN 1 ELSE 0 END) AS total_layanan,
+         SUM(CASE WHEN jenis = 'produk' AND LOWER(status) <> 'dibatalkan' THEN 1 ELSE 0 END) AS total_produk,
+         COALESCE(SUM(CASE WHEN LOWER(status) = 'selesai' THEN nominal ELSE 0 END), 0) AS total_pembayaran,
+         MAX(CASE WHEN LOWER(status) = 'selesai' THEN LEFT(waktu, 10) END) AS kunjungan_terakhir
   FROM all_tx
-  WHERE ($2::text = 'semua' OR jenis = $2::text)`;
+  WHERE ($2 = 'semua' OR jenis = $2)`;
 
-// GET /users/:id/transactions  (Customer, hanya dirinya sendiri) - riwayat layanan & produk
 export const getTransactions = async (req: Request, res: Response): Promise<void> => {
   const id = idParamSchema.safeParse(req.params);
   if (!id.success) {
     res.status(400).json({ message: id.error.issues[0].message });
     return;
   }
-  if (req.user!.id !== id.data.id) {
+  if (req.user!.role === 'User' && req.user!.id !== id.data.id) {
     res.status(403).json({ message: 'Akses ditolak' });
     return;
   }
@@ -366,40 +334,17 @@ export const getTransactions = async (req: Request, res: Response): Promise<void
 
   try {
     const filter = [id.data.id, jenis, status ?? null];
-    const total = Number((await pool.query(TRANSACTIONS_COUNT_SQL, filter)).rows[0].count);
-    const rows = (await pool.query(TRANSACTIONS_SQL, [...filter, limit, (page - 1) * limit])).rows;
-    const summaryRow = (await pool.query(TRANSACTIONS_SUMMARY_SQL, [id.data.id, jenis])).rows[0];
+    const [countRes, listRes, summaryRes] = await Promise.all([
+      pool.query(TRANSACTIONS_COUNT_SQL, filter),
+      pool.query(TRANSACTIONS_SQL, [...filter, (page - 1) * limit, limit]),
+      pool.query(TRANSACTIONS_SUMMARY_SQL, [id.data.id, jenis]),
+    ]);
 
-    const data = rows.map((r) => ({
-      jenis: r.jenis,
-      id: r.id,
-      waktu: r.waktu,
-      status: r.status,
-      nominal: r.nominal,
-      nomor: r.nomor,
-      treatment: r.treatment,
-      durasi: r.durasi ?? null,
-      branch_id: r.branch_id ?? null,
-      nama_cabang: r.nama_cabang ?? null,
-      barber_id: r.barber_id ?? null,
-      nama_kapster: r.nama_kapster ?? null,
-      review_id: r.review_id ?? null,
-      review_rating: r.review_rating ?? null,
-      review_komentar: r.review_komentar ?? null,
-      jam_mulai: r.jam_mulai,
-      jam_selesai: r.jam_selesai,
-      kategori: r.kategori ?? null,
-      qty: r.qty ?? null,
-      harga_satuan: r.harga_satuan ?? null,
-      satuan: r.satuan ?? null,
-      deskripsi_barang: r.deskripsi_barang ?? null,
-      confirmed_by_name: r.confirmed_by_name ?? null,
-      confirmed_by_role: r.confirmed_by_role ?? null,
-      confirmed_at: r.confirmed_at ?? null,
-    }));
+    const total = Number(countRes.rows[0]?.total ?? 0);
+    const summaryRow = summaryRes.rows[0];
 
     res.json({
-      data,
+      data: listRes.rows,
       summary: {
         total_kunjungan: Number(summaryRow?.total_kunjungan || 0),
         total_layanan: Number(summaryRow?.total_layanan || 0),
