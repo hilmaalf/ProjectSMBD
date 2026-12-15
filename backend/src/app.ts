@@ -37,11 +37,14 @@ app.set('trust proxy', 1);
 // CSP dimatikan saat development supaya Swagger UI lokal tidak rusak.
 app.use(helmet({ contentSecurityPolicy: isProd ? undefined : false }));
 
-// Hanya frontend-mu yang boleh memanggil API dari browser (pisahkan dengan koma kalau lebih dari satu)
-const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'https://ronaldalvariano.my.id')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+// Izinkan URL utama frontend dan origin tambahan yang dipisahkan koma.
+const allowedOrigins = [
+  ...new Set(
+    [process.env.FRONTEND_URL || 'https://project-smbd.vercel.app', ...(process.env.CORS_ORIGINS || '').split(',')]
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  ),
+];
 app.use(
   cors({
     origin: allowedOrigins,
